@@ -15,6 +15,9 @@ enum WorldRegistry {
         case .candle: return ViewWorld<CandleView>(.candle)
         case .frost: return ViewWorld<FrostView>(.frost)
         case .snow: return ViewWorld<SnowGlobeView>(.snow)
+        case .smoke: return ViewWorld<SmokeView>(.smoke)
+        case .mercury: return ViewWorld<MercuryView>(.mercury)
+        case .pendulum: return ViewWorld<PendulumView>(.pendulum)
         default: return WaterWorld()      // replaced world by world
         }
     }

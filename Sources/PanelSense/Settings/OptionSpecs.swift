@@ -40,6 +40,9 @@ enum WorldOptions {
         case .candle: "A candle in a dark room. Wave near the flame."
         case .frost: "Frosted glass over a blurred world. Breathe and wipe to clear it."
         case .snow: "A glass globe of snow. Shake it and watch it settle."
+        case .smoke: "Wisps of smoke that curl away from your cursor."
+        case .mercury: "Liquid metal beads that merge and split."
+        case .pendulum: "A row of pendulums drifting in and out of step."
         default: ""
         }
     }
@@ -139,6 +142,32 @@ enum WorldOptions {
             OptionSpec(key: "flakes", title: "Flakes", control: .segmented([Choice(value: "fine", label: "Fine"), Choice(value: "large", label: "Large")]), defaultString: "fine", half: true),
             OptionSpec(key: "settle", title: "Settles", control: .segmented([Choice(value: "quick", label: "Quickly"), Choice(value: "slow", label: "Slowly")]), defaultString: "slow", half: true),
             OptionSpec(key: "music", title: "Music box", control: .segmented([Choice(value: "on", label: "On"), Choice(value: "off", label: "Off")]), defaultString: "on"),
+            volume("Volume")]
+        case .smoke: return [
+            OptionSpec(key: "source", title: "Source", control: .swatches([
+                Choice(value: "incense", label: "Incense", swatch: "grad.3a2418-8a5a34.line.diagonal"), Choice(value: "sage", label: "Sage", swatch: "grad.3b4a36-8fa07c.leaf.fill"),
+                Choice(value: "cone", label: "Cone", swatch: "grad.2a1a14-6b3f2a.triangle.fill")]), defaultString: "incense"),
+            OptionSpec(key: "tone", title: "Smoke", control: .swatches([
+                Choice(value: "silver", label: "Silver", swatch: "grad.f2f4fa-9aa3b8"), Choice(value: "amber", label: "Amber", swatch: "grad.ffd9a8-d98a3a"),
+                Choice(value: "violet", label: "Violet", swatch: "grad.d4cbff-7a68e8")]), defaultString: "silver"),
+            OptionSpec(key: "density", title: "Thickness", control: .segmented([Choice(value: "light", label: "Wisp"), Choice(value: "normal", label: "Normal"), Choice(value: "thick", label: "Thick")]), defaultString: "normal", half: true),
+            OptionSpec(key: "wind", title: "Air", control: .segmented([Choice(value: "none", label: "Still"), Choice(value: "breeze", label: "Breeze")]), defaultString: "none", half: true),
+            volume("Volume")]
+        case .mercury: return [
+            OptionSpec(key: "metal", title: "Metal", control: .swatches([
+                Choice(value: "mercury", label: "Mercury", swatch: "grad.f4f7ff-8d97a8"), Choice(value: "gold", label: "Gold", swatch: "grad.ffe08a-b57a14"),
+                Choice(value: "copper", label: "Copper", swatch: "grad.ffb08a-a4482c"), Choice(value: "chrome", label: "Blue chrome", swatch: "grad.b8c8ea-3a4a6a")]), defaultString: "mercury"),
+            OptionSpec(key: "count", title: "Beads", control: .segmented([Choice(value: "few", label: "Few large"), Choice(value: "normal", label: "Normal"), Choice(value: "many", label: "Many small")]), defaultString: "normal"),
+            OptionSpec(key: "tension", title: "Surface tension", control: .segmented([Choice(value: "loose", label: "Loose"), Choice(value: "normal", label: "Normal"), Choice(value: "sticky", label: "Sticky")]), defaultString: "normal"),
+            volume("Volume")]
+        case .pendulum: return [
+            OptionSpec(key: "palette", title: "Palette", control: .swatches([
+                Choice(value: "aurora", label: "Aurora", swatch: "grad.a855f7-3b82f6-22d3a0"), Choice(value: "ember", label: "Ember", swatch: "grad.ff4d3a-ffa23e-ffe08a"),
+                Choice(value: "moon", label: "Moonlight", swatch: "grad.f2f4ff-a9b4e8-7a86c8")]), defaultString: "aurora"),
+            OptionSpec(key: "count", title: "Pendulums", control: .numeric([(9, "9"), (15, "15"), (21, "21")]), defaultDouble: 15, half: true),
+            OptionSpec(key: "period", title: "Realign every", control: .segmented([Choice(value: "fast", label: "30 s"), Choice(value: "classic", label: "60 s"), Choice(value: "slow", label: "2 min")]), defaultString: "classic", half: true),
+            OptionSpec(key: "trails", title: "Trails", control: .segmented([Choice(value: "on", label: "On"), Choice(value: "off", label: "Off")]), defaultString: "on", half: true),
+            OptionSpec(key: "notes", title: "Notes", control: .segmented([Choice(value: "on", label: "On"), Choice(value: "off", label: "Off")]), defaultString: "on", half: true),
             volume("Volume")]
         default: return [volume("Volume")]
         }

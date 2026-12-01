@@ -69,6 +69,26 @@ Note on method: a first greyscale pass read three water options as "no change". 
 | Snow Globe | Music box | notes while settling | wired (7 notes as it settles); not level-measured |
 | Snow Globe | Volume | scales sound | wired through the shared synth gain |
 
+### Batch 2
+
+| World | Option | Expected effect | Verified |
+|---|---|---|---|
+| Smoke | Source (incense, sage, cone) | the thing the smoke rises from | **yes** (sage 5.1, cone 6.6 vs noise 1.6) |
+| Smoke | Smoke (silver, amber, violet) | smoke tint | **yes**, subtle on a small area (amber 5.5, violet 4.3 vs noise 3.9) |
+| Smoke | Thickness (wisp, normal, thick) | how much smoke | **yes** after a fix: it first read as no change because old smoke lingered; the plume now rebuilds immediately (confirmed in crops) |
+| Smoke | Air (still, breeze) | slow sideways drift | wired (constant slow drift); motion only, not measured |
+| Smoke | Volume | scales sound | wired through the shared synth gain |
+| Mercury | Metal (mercury, gold, copper, blue chrome) | metal tint | **yes** (gold 5.0, copper 7.0 vs noise 2.3) |
+| Mercury | Beads (few large, normal, many small) | number and size of beads | **yes** (few 12, many 15 vs noise 1.8) |
+| Mercury | Surface tension (loose, normal, sticky) | how readily beads merge | wired (changes the merge distance); only shows when beads are pushed together |
+| Mercury | Volume | scales sound | wired through the shared synth gain |
+| Pendulum Waves | Palette (aurora, ember, moonlight) | bob colours | **yes** (confirmed in crops; the whole-panel metric is swamped by the motion) |
+| Pendulum Waves | Pendulums (9, 15, 21) | how many | **yes** (confirmed in crops) |
+| Pendulum Waves | Realign every (30 s, 60 s, 2 min) | pattern period | wired (rebuilds with the new period); time-based, not measured |
+| Pendulum Waves | Trails | glowing trails on or off | wired; motion-dependent, not measured |
+| Pendulum Waves | Notes | marimba notes on or off | wired (silences the zero-crossing notes); not level-measured |
+| Pendulum Waves | Volume | scales sound | wired through the shared synth gain |
+
 ## General
 
 | Option | Verified |
