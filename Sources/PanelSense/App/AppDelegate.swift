@@ -18,6 +18,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
         // Test / automation hooks.
         let args = CommandLine.arguments
+        if let i = args.firstIndex(of: "--dump-leaves"), i + 1 < args.count {
+            LeafAtlas.contactSheet(LeafAtlas.loadOrGenerate(), to: args[i + 1]); exit(0)
+        }
         if args.contains("--show") { DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) { self.panel.show(on: nil) } }
         if args.contains("--settings") { DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) { SettingsWindowController.shared.show() } }
         DistributedNotificationCenter.default().addObserver(forName: .init("com.panelsense.command"), object: nil, queue: .main) { [weak self] n in

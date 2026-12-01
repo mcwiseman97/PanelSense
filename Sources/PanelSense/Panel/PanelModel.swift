@@ -8,6 +8,7 @@ enum WorldRegistry {
         switch id {
         case .water: return WaterWorld()
         case .sand: return SandWorld()
+        case .leaves: return LeafWorld()
         default: return PlaceholderWorld(id)
         }
     }

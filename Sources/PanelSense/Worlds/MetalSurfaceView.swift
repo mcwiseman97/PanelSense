@@ -24,7 +24,7 @@ final class MetalCore {
         }
     }
 
-    func pipeline(_ lib: MTLLibrary, vertex: String, fragment: String, format: MTLPixelFormat = .bgra8Unorm_srgb, blend: Bool = false) -> MTLRenderPipelineState {
+    func pipeline(_ lib: MTLLibrary, vertex: String, fragment: String, format: MTLPixelFormat = .bgra8Unorm_srgb, blend: Bool = false, premultiplied: Bool = false) -> MTLRenderPipelineState {
         let d = MTLRenderPipelineDescriptor()
         d.vertexFunction = lib.makeFunction(name: vertex)
         d.fragmentFunction = lib.makeFunction(name: fragment)
@@ -35,6 +35,13 @@ final class MetalCore {
             c.rgbBlendOperation = .add; c.alphaBlendOperation = .add
             c.sourceRGBBlendFactor = .one; c.destinationRGBBlendFactor = .one
             c.sourceAlphaBlendFactor = .one; c.destinationAlphaBlendFactor = .one
+        }
+        if premultiplied {
+            let c = d.colorAttachments[0]!
+            c.isBlendingEnabled = true
+            c.rgbBlendOperation = .add; c.alphaBlendOperation = .add
+            c.sourceRGBBlendFactor = .one; c.destinationRGBBlendFactor = .oneMinusSourceAlpha
+            c.sourceAlphaBlendFactor = .one; c.destinationAlphaBlendFactor = .oneMinusSourceAlpha
         }
         return try! device.makeRenderPipelineState(descriptor: d)
     }
