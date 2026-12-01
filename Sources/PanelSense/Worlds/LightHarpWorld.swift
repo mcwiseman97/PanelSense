@@ -177,7 +177,7 @@ final class LightHarpView: MetalSurfaceView {
         flares.append(Flare(x: strings[i].x, y: y, age: 0, color: strings[i].color.0))
 
         // sound
-        let gain = min(0.17, 0.045 + sp * 0.000045)
+        let gain = min(0.14, 0.04 + sp * 0.00004)
         let f = strings[i].freq
         let pan = (strings[i].x / Float(size.width) - 0.5) * 1.3
         let s = Synth.shared
@@ -293,7 +293,7 @@ final class LightHarpWorld: World {
     static var id: WorldID { .harp }
     private var view: LightHarpView?
     func makeView(settings: WorldSettings) -> NSView { let v = LightHarpView(settings: settings); view = v; return v }
-    func pointer(_ e: PointerEvent) { view?.pointer(e) }
+    func pointer(_ e: PointerEvent) { view?.noteInput(); view?.pointer(e) }
     func appear() { view?.appear() }
     func disappear() { view?.disappear() }
     func settingsChanged() -> Bool { view?.reloadOptions() ?? false }

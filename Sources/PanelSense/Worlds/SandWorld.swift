@@ -423,8 +423,8 @@ final class SandView: MetalSurfaceView {
         speed *= 0.92
         let sy = Synth.shared
         let sweeping: Float = sweepT >= 0 ? 1 : 0
-        sy.bed(0, gain: energy * 0.16 + sweeping * 0.09, cutoff: 1500 + 3800 * energy + sweeping * 600, q: 0.55, type: 0, send: 0.12)
-        sy.bed(1, gain: energy * 0.10 + sweeping * 0.05, cutoff: 420 + 500 * energy, q: 0.5, type: 1, send: 0.05)
+        sy.bed(0, gain: energy * 0.22 + sweeping * 0.11, cutoff: 1500 + 3800 * energy + sweeping * 600, q: 0.55, type: 0, send: 0.12)
+        sy.bed(1, gain: energy * 0.13 + sweeping * 0.06, cutoff: 420 + 500 * energy, q: 0.5, type: 1, send: 0.05)
 
         // uniforms
         uniforms.a.z = f.scale; uniforms.a.w = time
@@ -460,7 +460,7 @@ final class SandWorld: World {
     func makeView(settings: WorldSettings) -> NSView {
         let v = SandView(settings: settings); view = v; return v
     }
-    func pointer(_ e: PointerEvent) { view?.pointer(e) }
+    func pointer(_ e: PointerEvent) { view?.noteInput(); view?.pointer(e) }
     func appear() { view?.appear() }
     func disappear() { view?.disappear() }
     func settingsChanged() -> Bool { view?.reloadOptions() ?? false }

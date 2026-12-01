@@ -78,6 +78,17 @@ class MetalSurfaceView: NSView {
     private var lastTime: CFTimeInterval = 0
     private(set) var pixelScale: CGFloat = 2
     var preferredFPS: Float = 120
+    private var lastInput: CFTimeInterval = 0
+    private var currentFPS: Float = 120
+    /// Called on pointer input: snaps the frame rate back up to the display's maximum.
+    func noteInput() {
+        lastInput = CACurrentMediaTime()
+        if currentFPS != preferredFPS { setFPS(preferredFPS) }
+    }
+    private func setFPS(_ f: Float) {
+        currentFPS = f
+        link?.preferredFrameRateRange = CAFrameRateRange(minimum: min(f, 30), maximum: f, preferred: f)
+    }
 
     override var isFlipped: Bool { true }
     override func makeBackingLayer() -> CALayer {
@@ -162,12 +173,16 @@ class MetalSurfaceView: NSView {
     }
     private func makeLink() {
         let l = displayLink(target: self, selector: #selector(tick(_:)))
-        l.preferredFrameRateRange = CAFrameRateRange(minimum: 60, maximum: 120, preferred: preferredFPS)
+        currentFPS = preferredFPS
+        lastInput = CACurrentMediaTime()
+        l.preferredFrameRateRange = CAFrameRateRange(minimum: 30, maximum: 120, preferred: preferredFPS)
         l.add(to: .main, forMode: .common)
         link = l
     }
     @objc private func tick(_ l: CADisplayLink) {
         let now = l.timestamp
+        // idle for a few seconds: ease down to 30 fps (ambient motion is slow); any input restores full rate
+        if currentFPS > 30, CACurrentMediaTime() - lastInput > 2.5 { setFPS(30) }
         let dt = lastTime == 0 ? 1.0 / 60 : min(0.05, now - lastTime)
         lastTime = now
         guard let d = metalLayer.nextDrawable() else { return }

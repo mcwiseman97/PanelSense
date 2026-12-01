@@ -13,6 +13,7 @@ final class AudioEngine {
     private let master = AVAudioMixerNode()
     private var limiter: AVAudioUnitEffect?
     private var fadeTimer: Timer?
+    private var micTimer: Timer?
     private var gain: Float = 0
     private var target: Float = 0
     private(set) var running = false
@@ -55,6 +56,11 @@ final class AudioEngine {
         }
         Synth.shared.enabled = true
         fade(to: desiredGain, duration: 0.3)
+        micTimer?.invalidate()
+        micTimer = Timer.scheduledTimer(withTimeInterval: 2.0, repeats: true) { [weak self] _ in
+            MainActor.assumeIsolated { self?.refreshLevel() }
+        }
+        micTimer?.tolerance = 0.5
     }
 
     func refreshLevel() { if running { fade(to: desiredGain, duration: 0.15) } }
@@ -62,6 +68,7 @@ final class AudioEngine {
     func stop() {
         guard running else { return }
         Synth.shared.enabled = false
+        micTimer?.invalidate(); micTimer = nil
         fade(to: 0, duration: 0.15) { [weak self] in
             guard let self, self.target == 0 else { return }
             self.engine.pause()

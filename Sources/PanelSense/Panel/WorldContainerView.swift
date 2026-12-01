@@ -39,6 +39,10 @@ final class WorldContainerView: NSView {
 
     @MainActor func display(_ id: WorldID, view: NSView, direction: Int) {
         guard shownID != id else { return }
+        setAccessibilityElement(true)
+        setAccessibilityRole(.group)
+        setAccessibilityLabel("\(id.title). \(id.hint)")
+        setAccessibilityHelp("An interactive surface. Use the pointer to touch it. Use the switcher to change worlds.")
         let old = shown
         shown = view
         shownID = id

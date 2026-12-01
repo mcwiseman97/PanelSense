@@ -213,10 +213,10 @@ enum WaterShaders {
         float3 L = normalize(U.light.xyz);
         float s = clamp((1.0 - R.z) * 11.0, 0.0, 1.0);
         float3 sky = mix(U.skyTop.rgb, U.skyHor.rgb, s);
-        sky += U.sunCol.rgb * .3 * pow(max(dot(normalize(R), L), 0.0), 5.0);
+        sky += U.sunCol.rgb * .18 * pow(max(dot(normalize(R), L), 0.0), 5.0);
         sky *= .86 + .28 * fbm(R.xy * 4.5 + 2.0);
         float tilt = 1.0 - N.z;
-        float F = clamp(.018 + pow(tilt, 1.45) * 2.2 + .03 * smoothstep(.7, .0, uv.y), 0.0, .46);
+        float F = clamp(.018 + pow(tilt, 1.45) * 1.5 + .02 * smoothstep(.7, .0, uv.y), 0.0, .30);
         col = mix(col, sky, F);
         float3 H = normalize(L + V);
         float nh = max(dot(N, H), 0.0);

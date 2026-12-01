@@ -137,7 +137,7 @@ final class NightTideView: MetalSurfaceView {
             let n = pent[Int.random(in: 0..<pent.count)] * 2
             let delay = Double(k) * 0.09
             DispatchQueue.main.asyncAfter(deadline: .now() + delay) {
-                s.partials(freq: n, gain: 0.026, decay: 2.2, send: 0.95, pan: Float.random(in: -0.6...0.6), set: 0)
+                s.partials(freq: n, gain: 0.034, decay: 2.2, send: 0.95, pan: Float.random(in: -0.6...0.6), set: 0)
             }
         }
     }
@@ -158,12 +158,13 @@ final class NightTideView: MetalSurfaceView {
         if inside, CACurrentMediaTime() - lastEvent > 0.05 { let k = expf(-fdt * 18); pvx *= k; pvy *= k }
         let W = Float(size.width), H = Float(size.height)
         let sp = hypotf(pvx, pvy) / 60       // px per frame, as in the prototype
+        let calm: Float = NSWorkspace.shared.accessibilityDisplayShouldReduceMotion ? 0.35 : 1
         let decay = powf(["short": 0.978, "medium": 0.985, "long": 0.992][afterglow] ?? 0.985, k60)
         var fired = 0
         for i in parts.indices {
             var p = parts[i]
-            p.vx += sinf(time * 0.4 + p.ph + p.y * 0.01) * 0.004 * p.z * k60
-            p.vy += (cosf(time * 0.33 + p.ph + p.x * 0.01) * 0.003 * p.z - 0.0018 * p.z) * k60
+            p.vx += sinf(time * 0.4 + p.ph + p.y * 0.01) * 0.004 * p.z * k60 * calm
+            p.vy += (cosf(time * 0.33 + p.ph + p.x * 0.01) * 0.003 * p.z - 0.0018 * p.z) * k60 * calm
             if inside {
                 let dx = p.x - px, dy = p.y - py, d = hypotf(dx, dy), R: Float = 95
                 if d < R {
@@ -197,7 +198,7 @@ final class NightTideView: MetalSurfaceView {
         if chimes, fired > 2, now - lastSpark > 0.11 {
             lastSpark = now
             let n = pent[Int.random(in: 0..<pent.count)] * 2
-            Synth.shared.partials(freq: n, gain: 0.022 * min(1, Float(fired) / 10), decay: 2.4, send: 0.95, pan: (px / W - 0.5) * 1.2, set: 0)
+            Synth.shared.partials(freq: n, gain: 0.032 * min(1, Float(fired) / 10), decay: 2.4, send: 0.95, pan: (px / W - 0.5) * 1.2, set: 0)
         }
         if fired > 3 && now - lastBurst > 0.09 { lastBurst = now; Haptics.shared.play(.generic) }
         Synth.shared.bed(0, gain: 0.020 + 0.008 * sinf(time * 0.21), cutoff: 180 + 40 * sinf(time * 0.13), q: 0.5, type: 1, send: 0.3)
@@ -243,7 +244,7 @@ final class NightTideWorld: World {
     static var id: WorldID { .tide }
     private var view: NightTideView?
     func makeView(settings: WorldSettings) -> NSView { let v = NightTideView(settings: settings); view = v; return v }
-    func pointer(_ e: PointerEvent) { view?.pointer(e) }
+    func pointer(_ e: PointerEvent) { view?.noteInput(); view?.pointer(e) }
     func appear() { view?.appear() }
     func disappear() { view?.disappear() }
     func settingsChanged() -> Bool { view?.reloadOptions() ?? false }

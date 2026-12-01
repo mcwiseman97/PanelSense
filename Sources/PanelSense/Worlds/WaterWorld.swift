@@ -19,6 +19,9 @@ final class WaveSim {
     var a: UnsafeMutablePointer<Float>
     var b: UnsafeMutablePointer<Float>
     var damp: Float = 0.9935
+    /// True when the surface is flat: stepping and uploading are skipped until something disturbs it.
+    var calm = true
+    private var checkCounter = 0
     init(w: Int, h: Int) {
         self.w = w; self.h = h
         a = .allocate(capacity: w * h); a.initialize(repeating: 0, count: w * h)
@@ -27,6 +30,7 @@ final class WaveSim {
     deinit { a.deallocate(); b.deallocate() }
 
     func poke(gx: Float, gy: Float, amp: Float, radius: Float) {
+        calm = false
         let r2 = radius * radius
         let x0 = max(1, Int(gx - radius * 2)), x1 = min(w - 2, Int(gx + radius * 2))
         let y0 = max(1, Int(gy - radius * 2)), y1 = min(h - 2, Int(gy + radius * 2))
@@ -42,6 +46,13 @@ final class WaveSim {
 
     func step() {
         let w = self.w, h = self.h, d = damp
+        checkCounter += 1
+        if checkCounter >= 24 {
+            checkCounter = 0
+            var m: Float = 0
+            for i in stride(from: 0, to: w * h, by: 7) { m = max(m, abs(a[i])) }
+            if m < 0.004 { for i in 0..<(w * h) { a[i] = 0; b[i] = 0 }; calm = true; return }
+        }
         for y in 1..<(h - 1) {
             let row = y * w
             for x in 1..<(w - 1) {
@@ -96,9 +107,11 @@ final class WaterView: MetalSurfaceView {
     private var hapticBucket = 0
     private var nextDrop: Double = 4
     private var running = false
+    private var needsUpload = true
     private var bedSoundPhase: Float = 0
     private var ripple: Float = 0
     private let options: WorldSettings
+    private var reduceMotion: Bool { NSWorkspace.shared.accessibilityDisplayShouldReduceMotion }
 
     init(settings: WorldSettings) {
         options = settings
@@ -133,7 +146,7 @@ final class WaterView: MetalSurfaceView {
         switch lightPreset {
         case 0: // morning
             u.light = SIMD4(-0.52, -0.58, 0.62, 1.0); u.sunCol = SIMD4(1.0, 0.86, 0.66, 1.0)
-            u.skyTop = SIMD4(0.30, 0.50, 0.82, 1); u.skyHor = SIMD4(0.86, 0.84, 0.82, 1)
+            u.skyTop = SIMD4(0.22, 0.40, 0.70, 1); u.skyHor = SIMD4(0.58, 0.60, 0.64, 1)
             u.tint = SIMD4(0.035, 0.20, 0.21, 1.0)
         case 1: // midday
             u.light = SIMD4(-0.34, -0.44, 0.83, 1.0); u.sunCol = SIMD4(1.0, 0.98, 0.93, 1.15)
@@ -267,7 +280,7 @@ final class WaterView: MetalSurfaceView {
 
     private func trailPlink(speed: Float) {
         guard dropSound != 2 else { return }
-        let g = 0.05 + 0.07 * min(1, speed / 900)
+        let g = 0.035 + 0.045 * min(1, speed / 900)
         let f = Float.random(in: dropSound == 0 ? 880...1500 : 420...820)
         Synth.shared.bubble(freq: f, gain: g, decay: dropSound == 0 ? 0.06 : 0.09, sweep: 0.5, send: 0.7, pan: Float.random(in: -0.4...0.4))
     }
@@ -277,7 +290,7 @@ final class WaterView: MetalSurfaceView {
         let glass = dropSound == 0
         let f = Float.random(in: glass ? 640...1250 : 360...700)
         let s = Synth.shared
-        s.bubble(freq: f, gain: 0.16 * scale, decay: glass ? 0.15 : 0.2, sweep: glass ? 0.45 : 0.7, send: 0.7, pan: Float.random(in: -0.5...0.5))
+        s.bubble(freq: f, gain: 0.11 * scale, decay: glass ? 0.15 : 0.2, sweep: glass ? 0.45 : 0.7, send: 0.7, pan: Float.random(in: -0.5...0.5))
         s.grain(freq: 2400, q: 0.8, gain: 0.05 * scale, dur: 0.02, send: 0.4, pan: 0, click: 0.5)
         if glass { s.partials(freq: f * 1.5, gain: 0.015 * scale, decay: 0.5, send: 0.8, pan: 0, set: 0) }
     }
@@ -285,11 +298,11 @@ final class WaterView: MetalSurfaceView {
     private func stonePlop(scale: Float) {
         guard dropSound != 2 else { return }
         let s = Synth.shared
-        s.bubble(freq: Float.random(in: 130...200), gain: 0.26 * scale, decay: 0.26, sweep: 0.9, send: 0.6, pan: 0)
-        s.grain(freq: 700, q: 0.7, gain: 0.15 * scale, dur: 0.11, send: 0.5, pan: 0, click: 1.0)
+        s.bubble(freq: Float.random(in: 130...200), gain: 0.19 * scale, decay: 0.26, sweep: 0.9, send: 0.6, pan: 0)
+        s.grain(freq: 700, q: 0.7, gain: 0.11 * scale, dur: 0.11, send: 0.5, pan: 0, click: 1.0)
         s.grain(freq: 3200, q: 0.9, gain: 0.07 * scale, dur: 0.03, send: 0.3, pan: 0, click: 1.0)
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.07) {
-            s.bubble(freq: Float.random(in: 420...640), gain: 0.14 * scale, decay: 0.14, sweep: 0.6, send: 0.7, pan: Float.random(in: -0.5...0.5))
+            s.bubble(freq: Float.random(in: 420...640), gain: 0.10 * scale, decay: 0.14, sweep: 0.6, send: 0.7, pan: Float.random(in: -0.5...0.5))
         }
     }
 
@@ -310,12 +323,15 @@ final class WaterView: MetalSurfaceView {
             }
         }
 
-        // fixed-rate wave steps
-        stepAccum += dt * stepRate
-        var n = 0
-        while stepAccum >= 1 && n < 4 { sim.step(); stepAccum -= 1; n += 1 }
-        if stepAccum > 4 { stepAccum = 0 }
-        hTex.replace(region: MTLRegionMake2D(0, 0, sim.w, sim.h), mipmapLevel: 0, withBytes: sim.a, bytesPerRow: sim.w * 4)
+        // fixed-rate wave steps (skipped entirely while the surface is calm)
+        if !sim.calm || needsUpload {
+            stepAccum += dt * stepRate
+            var n = 0
+            while stepAccum >= 1 && n < 4 && !sim.calm { sim.step(); stepAccum -= 1; n += 1 }
+            if stepAccum > 4 { stepAccum = 0 }
+            hTex.replace(region: MTLRegionMake2D(0, 0, sim.w, sim.h), mipmapLevel: 0, withBytes: sim.a, bytesPerRow: sim.w * 4)
+            needsUpload = !sim.calm
+        }
 
         // haptic: ripples passing under a resting cursor
         if inside, !pointerDown {
@@ -336,7 +352,7 @@ final class WaterView: MetalSurfaceView {
 
         uniforms.a.z = time
         uniforms.a.w = clarity
-        uniforms.grid.w = 1
+        uniforms.grid.w = reduceMotion ? 0.35 : 1
         let pass = MTLRenderPassDescriptor()
         pass.colorAttachments[0].texture = drawable.texture
         pass.colorAttachments[0].loadAction = .dontCare
@@ -361,7 +377,7 @@ final class WaterWorld: World {
         view = v
         return v
     }
-    func pointer(_ e: PointerEvent) { view?.pointer(e) }
+    func pointer(_ e: PointerEvent) { view?.noteInput(); view?.pointer(e) }
     func appear() { view?.appear() }
     func disappear() { view?.disappear() }
     func settingsChanged() -> Bool { view?.reloadOptions() ?? false }

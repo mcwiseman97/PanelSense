@@ -154,7 +154,7 @@ final class DotFieldView: MetalSurfaceView {
                     ticksThisFrame += 1; lastTick = now
                     let note = pent[min(pent.count - 1, Int(d.rowF * Float(pent.count)))]
                     let f = 523.25 * powf(2, note / 12)
-                    Synth.shared.partials(freq: f, gain: 0.020, decay: 0.07, send: 0.32, pan: (d.bx / W - 0.5) * 0.9, set: 3)
+                    Synth.shared.partials(freq: f, gain: 0.028, decay: 0.07, send: 0.32, pan: (d.bx / W - 0.5) * 0.9, set: 3)
                     Haptics.shared.play(.alignment)
                 }
             } else if d.m < 0.3 { d.hot = false }
@@ -195,7 +195,7 @@ final class DotFieldWorld: World {
     static var id: WorldID { .dots }
     private var view: DotFieldView?
     func makeView(settings: WorldSettings) -> NSView { let v = DotFieldView(settings: settings); view = v; return v }
-    func pointer(_ e: PointerEvent) { view?.pointer(e) }
+    func pointer(_ e: PointerEvent) { view?.noteInput(); view?.pointer(e) }
     func appear() { view?.appear() }
     func disappear() { view?.disappear() }
     func settingsChanged() -> Bool { view?.reloadOptions() ?? false }

@@ -270,7 +270,7 @@ final class LeafView: MetalSurfaceView {
 
         // breeze
         var wind = SIMD2<Float>(0, 0); var gust: Float = 0
-        if breeze == "gentle" {
+        if breeze == "gentle" && !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion {
             if gustT < 0 {
                 gustIn -= dt
                 if gustIn <= 0 {
@@ -445,7 +445,7 @@ final class LeafWorld: World {
     static var id: WorldID { .leaves }
     private var view: LeafView?
     func makeView(settings: WorldSettings) -> NSView { let v = LeafView(settings: settings); view = v; return v }
-    func pointer(_ e: PointerEvent) { view?.pointer(e) }
+    func pointer(_ e: PointerEvent) { view?.noteInput(); view?.pointer(e) }
     func appear() { view?.appear() }
     func disappear() { view?.disappear() }
     func settingsChanged() -> Bool { view?.reloadOptions() ?? false }

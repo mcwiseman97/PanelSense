@@ -67,6 +67,7 @@ struct PanelRootView: View {
 }
 
 struct SoundButton: View {
+    @Environment(\.colorSchemeContrast) private var contrast
     var on: Bool
     var action: () -> Void
     var body: some View {
@@ -76,7 +77,7 @@ struct SoundButton: View {
                 .foregroundStyle(.white.opacity(on ? 0.95 : 0.6))
                 .frame(width: 30, height: 30)
                 .background(Glass().clipShape(Circle()))
-                .overlay(Circle().strokeBorder(.white.opacity(0.22), lineWidth: 0.5))
+                .overlay(Circle().strokeBorder(.white.opacity(contrast == .increased ? 0.7 : 0.22), lineWidth: contrast == .increased ? 1 : 0.5))
                 .contentTransition(.symbolEffect(.replace))
         }
         .buttonStyle(PressStyle())
@@ -86,6 +87,7 @@ struct SoundButton: View {
 }
 
 struct Switcher: View {
+    @Environment(\.colorSchemeContrast) private var contrast
     @ObservedObject var model: PanelModel
     @ObservedObject private var settings = Settings.shared
     var ns: Namespace.ID
@@ -98,7 +100,7 @@ struct Switcher: View {
                 } label: {
                     Image(systemName: id.symbol)
                         .font(.system(size: 16, weight: .medium))
-                        .foregroundStyle(.white.opacity(selected ? 1 : 0.66))
+                        .foregroundStyle(.white.opacity(selected ? 1 : (contrast == .increased ? 0.9 : 0.66)))
                         .frame(width: 42, height: 36)
                         .background {
                             if selected {
@@ -116,7 +118,7 @@ struct Switcher: View {
         }
         .padding(5)
         .background(Glass().clipShape(Capsule()))
-        .overlay(Capsule().strokeBorder(.white.opacity(0.25), lineWidth: 0.5))
+        .overlay(Capsule().strokeBorder(.white.opacity(contrast == .increased ? 0.7 : 0.25), lineWidth: contrast == .increased ? 1 : 0.5))
         .overlay(Capsule().inset(by: 0.5).strokeBorder(.white.opacity(0.08), lineWidth: 0.5))
         .shadow(color: .black.opacity(0.3), radius: 10, y: 5)
         .accessibilityElement(children: .contain)
