@@ -93,8 +93,9 @@ final class SandField {
                 for st in stones {
                     let d = st.dist(px, py)
                     if d < 1.16 { m = 1 }
-                    let ringReach: Float = st.user ? 1.7 : 1.9
-                    if d > 1.0 && d < ringReach { let t = (d - 1.35) / 0.22; hh += (st.user ? 0.8 : 1.1) * expf(-t * t) }
+                    let ringReach: Float = st.user ? 2.2 : 1.9
+                    if st.user { if d > 1.0 && d < ringReach { let t = (d - 1.30) / 0.40; hh += 0.85 * expf(-t * t) } }
+                    else if d > 1.0 && d < ringReach { let t = (d - 1.35) / 0.22; hh += 1.1 * expf(-t * t) }
                 }
                 hb[2 * k] = hh; hb[2 * k + 1] = hh; mask[k] = m
                 owner[k] = 0
@@ -441,7 +442,7 @@ final class SandView: MetalSurfaceView {
         // clicking an existing user pebble lifts it
         if let i = userStones.firstIndex(where: { $0.dist(Float(p.x), Float(p.y)) < 1.15 }) {
             let st = userStones.remove(at: i)
-            regenerate(around: st, f)
+            liftPebble(st, f)
             savePebbles()
             let s = Synth.shared
             s.grain(freq: 520, q: 2.5, gain: 0.08, dur: 0.05, send: 0.2, pan: 0, click: 0.8)
@@ -455,7 +456,7 @@ final class SandView: MetalSurfaceView {
         // not on top of another stone
         for o in stones where o.dist(st.cx, st.cy) < 1.3 { NSSound.beep(); return }
         userStones.append(st)
-        regenerate(around: st, f)
+        settlePebble(st, f)
         savePebbles()
         let s = Synth.shared
         s.grain(freq: 190, q: 2.0, gain: 0.16, dur: 0.07, send: 0.3, pan: 0, click: 1.0)
@@ -463,12 +464,72 @@ final class SandView: MetalSurfaceView {
         Haptics.shared.play(.levelChange)
     }
 
-    private func regenerate(around st: SandStone, _ f: SandField) {
+    /// Sets a pebble into the sand. Nothing is reset: the sand under the rock settles, marks near it are pushed
+    /// outward and softened, and a smooth berm rises just outside its (irregular) silhouette. Only pixels within
+    /// a radial falloff of the pebble are written, so there are no rectangular artifacts.
+    private func settlePebble(_ st: SandStone, _ f: SandField) {
         let s = f.scale
-        let r = (max(st.rx, st.ry) * 2.1 + 4) * s
-        let x0 = Int(st.cx * s - r), x1 = Int(st.cx * s + r), y0 = Int(st.cy * s - r), y1 = Int(st.cy * s + r)
-        f.generate(stones: stones, x0: max(0, x0), y0: max(0, y0), x1: min(f.w - 1, x1), y1: min(f.h - 1, y1))
-        markDirty(max(0, x0), max(0, y0), min(f.w - 1, x1), min(f.h - 1, y1))
+        let reach: Float = 2.4
+        let r = max(st.rx, st.ry)
+        let pr = reach * r + 3
+        let x0 = max(0, Int((st.cx - pr) * s)), x1 = min(f.w - 1, Int((st.cx + pr) * s))
+        let y0 = max(0, Int((st.cy - pr) * s)), y1 = min(f.h - 1, Int((st.cy + pr) * s))
+        guard x1 >= x0, y1 >= y0 else { return }
+        let rw = x1 - x0 + 1, rh = y1 - y0 + 1
+        // snapshot of the marks (height relative to the undisturbed base) before they are displaced
+        var delta = [Float](repeating: 0, count: rw * rh)
+        for y in y0...y1 { for x in x0...x1 { let k = y * f.w + x; delta[(y - y0) * rw + (x - x0)] = f.hb[2 * k] - f.hb[2 * k + 1] } }
+        func sampleDelta(_ px: Float, _ py: Float) -> Float {
+            let ix = min(max(Int((px * s).rounded()), x0), x1), iy = min(max(Int((py * s).rounded()), y0), y1)
+            return delta[(iy - y0) * rw + (ix - x0)]
+        }
+        let all = stones
+        for y in y0...y1 {
+            for x in x0...x1 {
+                let px = (Float(x) + 0.5) / s, py = (Float(y) + 0.5) / s
+                let k = y * f.w + x
+                let d = st.dist(px, py)
+                if d < reach {
+                    var nd = delta[(y - y0) * rw + (x - x0)]
+                    if d > 0.95 {
+                        // marks flow radially away from the rock and soften as they go
+                        let vx = px - st.cx, vy = py - st.cy
+                        let l = max(hypotf(vx, vy), 0.001)
+                        let push = 0.5 * r * expf(-powf((d - 1.0) / 0.7, 2))
+                        let sx = px - vx / l * push, sy = py - vy / l * push
+                        nd = st.dist(sx, sy) < 1.02 ? 0 : sampleDelta(sx, sy) * (1 - 0.35 * expf(-powf((d - 1.0) / 0.9, 2)))
+                    }
+                    let base = f.hb[2 * k + 1]
+                    let berm: Float = d > 1.0 ? 0.85 * expf(-powf((d - 1.30) / 0.40, 2)) : 0
+                    let settle: Float = d < 1.0 ? 0.5 * (1 - min(1, max(0, (d - 0.9) / 0.1))) : 0   // crisp-edged seat
+                    let nb = base + berm - settle
+                    f.hb[2 * k + 1] = nb
+                    f.hb[2 * k] = nb + nd
+                }
+                var m: UInt8 = 0
+                for o in all where o.dist(px, py) < 1.16 { m = 1; break }
+                f.mask[k] = m
+                if d < 1.16 { f.owner[k] = 0 }
+            }
+        }
+        markDirty(x0, y0, x1, y1)
+    }
+
+    /// Lifting a pebble only updates what blocks the tools. The seat and the berm stay, like a real impression.
+    private func liftPebble(_ st: SandStone, _ f: SandField) {
+        let s = f.scale
+        let pr = max(st.rx, st.ry) * 1.3 + 3
+        let x0 = max(0, Int((st.cx - pr) * s)), x1 = min(f.w - 1, Int((st.cx + pr) * s))
+        let y0 = max(0, Int((st.cy - pr) * s)), y1 = min(f.h - 1, Int((st.cy + pr) * s))
+        guard x1 >= x0, y1 >= y0 else { return }
+        let all = stones
+        for y in y0...y1 { for x in x0...x1 {
+            let px = (Float(x) + 0.5) / s, py = (Float(y) + 0.5) / s
+            var m: UInt8 = 0
+            for o in all where o.dist(px, py) < 1.16 { m = 1; break }
+            f.mask[y * f.w + x] = m
+        } }
+        markDirty(x0, y0, x1, y1)
     }
 
     // MARK: Pointer
