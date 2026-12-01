@@ -91,11 +91,38 @@ final class PanelModel: ObservableObject {
         return true
     }
 
+    func debugDump() -> String {
+        views.map { "\($0.key.rawValue): " + (($0.value as? MetalSurfaceView)?.debugState ?? "?") }.sorted().joined(separator: "\n") + "\ncurrent=\(current) visible=\(isVisible)"
+    }
+
+    private var framesAtShow = 0
+
     func panelWillShow() {
         isVisible = true
         _ = view(for: current)
+        framesAtShow = (views[current] as? MetalSurfaceView)?.framesRendered ?? 0
         currentWorld.appear()
         flashChrome()
+    }
+
+    /// Stage 1 (≈250 ms after reveal): if the current world presented no frames, rebuild its display link.
+    /// Stage 2 (≈600 ms): if it is still silent, throw the world away and build a fresh one.
+    func healthCheck(stage: Int) {
+        guard isVisible, let v = views[current] as? MetalSurfaceView else { return }
+        if v.framesRendered > framesAtShow + 2 { return }
+        if stage == 1 {
+            NSLog("PanelSense: \(current.rawValue) not rendering after reveal, restarting display link")
+            v.restartRendering()
+        } else {
+            NSLog("PanelSense: \(current.rawValue) still not rendering, rebuilding the world")
+            let id = current
+            worlds[id]?.disappear()
+            worlds[id] = nil; views[id] = nil
+            container?.reset()
+            container?.display(id, view: view(for: id), direction: 1)
+            framesAtShow = 0
+            world(id).appear()
+        }
     }
 
     func panelDidHide() {

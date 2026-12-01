@@ -35,6 +35,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         case "show": panel.show(on: nil)
         case "hide": panel.hide()
         case "settings": SettingsWindowController.shared.show()
+        case "state": try? panel.model.debugDump().write(toFile: "/tmp/ps_state.txt", atomically: true, encoding: .utf8)
         case "thumbs": RenderService.shared.loadThumbnails()
         case "peak":
             let sy = Synth.shared

@@ -170,14 +170,39 @@ class MetalSurfaceView: NSView {
     func stopRendering() {
         wantsRunning = false
         link?.invalidate(); link = nil
+        watchdog?.invalidate(); watchdog = nil
     }
+    private var watchdog: Timer?
+    private var watchFrames = -1
     private func makeLink() {
-        let l = displayLink(target: self, selector: #selector(tick(_:)))
+        link?.invalidate()
+        // Bound to the screen, not the view's window, so a window being rebuilt or re-ordered can't strand it.
+        let screen = window?.screen ?? NSScreen.main ?? NSScreen.screens[0]
+        let l = screen.displayLink(target: self, selector: #selector(tick(_:)))
         currentFPS = preferredFPS
         lastInput = CACurrentMediaTime()
         l.preferredFrameRateRange = CAFrameRateRange(minimum: 30, maximum: 120, preferred: preferredFPS)
         l.add(to: .main, forMode: .common)
         link = l
+        watchFrames = framesRendered
+        if watchdog == nil {
+            watchdog = Timer.scheduledTimer(withTimeInterval: 0.4, repeats: true) { [weak self] _ in
+                MainActor.assumeIsolated { self?.checkAlive() }
+            }
+        }
+    }
+    /// If the link stopped delivering frames while we're meant to be rendering, rebuild it.
+    private func checkAlive() {
+        guard wantsRunning, window != nil else { return }
+        if framesRendered == watchFrames { makeLink() }
+        watchFrames = framesRendered
+    }
+    /// Force a fresh display link (used by the panel's health check).
+    func restartRendering() { if wantsRunning { makeLink() } }
+
+    private(set) var framesRendered = 0
+    var debugState: String {
+        "running=\(wantsRunning) link=\(link != nil) window=\(window != nil) super=\(superview != nil) alpha=\(alphaValue) drawable=\(metalLayer.drawableSize) frames=\(framesRendered)"
     }
     @objc private func tick(_ l: CADisplayLink) {
         let now = l.timestamp
@@ -186,6 +211,7 @@ class MetalSurfaceView: NSView {
         let dt = lastTime == 0 ? 1.0 / 60 : min(0.05, now - lastTime)
         lastTime = now
         guard let d = metalLayer.nextDrawable() else { return }
+        framesRendered += 1
         render(dt: dt, drawable: d)
     }
     deinit { link?.invalidate() }

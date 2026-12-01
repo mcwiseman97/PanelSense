@@ -23,6 +23,7 @@ final class PanelController {
     private var keyMonitors: [Any] = []
     private var screenObserver: NSObjectProtocol?
     private var currentScreen: NSScreen?
+    private var builtSurface = CGRect.zero
 
     var isShown: Bool { state == .showing || state == .shown }
 
@@ -89,6 +90,7 @@ final class PanelController {
         window = w
         container = c
         currentScreen = screen
+        builtSurface = surface
     }
 
     private func screensChanged() {
@@ -106,7 +108,8 @@ final class PanelController {
         guard state == .hidden || state == .hiding else { return }
         guard let screen = pickScreen(preferred) else { return }
         if state == .hiding { container?.slider.layer?.removeAllAnimations() }
-        buildWindow(for: screen)
+        // Reuse the window (and the world views inside it) unless the target screen or geometry changed.
+        if window == nil || currentScreen !== screen || builtSurface != surfaceRect(on: screen) { buildWindow(for: screen) }
         guard let window, let container, let layer = container.slider.layer else { return }
         state = .showing
         model.panelWillShow()
@@ -140,6 +143,9 @@ final class PanelController {
         CATransaction.commit()
         window.ignoresMouseEvents = true
         updateClickThrough()
+        // Health check: a world that hasn't presented a frame shortly after reveal gets its display link rebuilt, then itself.
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.25) { [weak self] in self?.model.healthCheck(stage: 1) }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.6) { [weak self] in self?.model.healthCheck(stage: 2) }
         startWatching()
         HotKey.settings.onPress = { [weak self] in self?.onOpenSettings() }
         HotKey.settings.register(code: 43, modifiers: 256)     // ⌘, while the panel is open

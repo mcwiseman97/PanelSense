@@ -37,36 +37,53 @@ final class WorldContainerView: NSView {
 
     // MARK: World swapping
 
+    private var swapGeneration = 0
+
     @MainActor func display(_ id: WorldID, view: NSView, direction: Int) {
         guard shownID != id else { return }
         setAccessibilityElement(true)
         setAccessibilityRole(.group)
         setAccessibilityLabel("\(id.title). \(id.hint)")
         setAccessibilityHelp("An interactive surface. Use the pointer to touch it. Use the switcher to change worlds.")
+        swapGeneration += 1
+        let gen = swapGeneration
+        // Settle any swap still in flight: only the previous world may remain beneath the new one.
         let old = shown
+        for v in subviews where v !== view && v !== old && !(v is DipView) { v.removeFromSuperview() }
         shown = view
         shownID = id
         view.frame = bounds
         view.autoresizingMask = [.width, .height]
+        view.removeFromSuperview()
         addSubview(view, positioned: .below, relativeTo: nil)
-        if let old, !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion {
-            view.alphaValue = 0
-            NSAnimationContext.runAnimationGroup({ ctx in
-                ctx.duration = 0.35
-                view.animator().alphaValue = 1
-                old.animator().alphaValue = 0
-            }, completionHandler: { [weak self] in
-                if self?.shown !== old { old.removeFromSuperview() }
-                old.alphaValue = 1
-            })
-        } else {
-            old?.removeFromSuperview()
+        view.alphaValue = 1
+        guard let old, old !== view else { return }
+        if NSWorkspace.shared.accessibilityDisplayShouldReduceMotion || window == nil {
+            old.removeFromSuperview(); old.alphaValue = 1
+            return
         }
+        // Cross-fade by fading the OLD world out over the new one (the new one is always fully opaque, so it can never end up transparent).
+        old.alphaValue = 1
+        old.removeFromSuperview()
+        addSubview(old, positioned: .above, relativeTo: view)
+        NSAnimationContext.runAnimationGroup({ ctx in
+            ctx.duration = 0.35
+            old.animator().alphaValue = 0
+        }, completionHandler: { [weak self] in
+            guard let self, gen == self.swapGeneration else { return }
+            old.removeFromSuperview(); old.alphaValue = 1
+        })
+    }
+
+    /// Forget the displayed world so the next display() installs it from scratch.
+    @MainActor func reset() {
+        for v in subviews where !(v is DipView) { v.removeFromSuperview() }
+        shown = nil; shownID = nil
     }
 
     /// Fades through black: used when an option forces a world to rebuild, so the change settles instead of popping.
     @MainActor func dip() {
-        let v = NSView(frame: bounds)
+        let v = DipView(frame: bounds)
         v.wantsLayer = true
         v.layer?.backgroundColor = NSColor.black.cgColor
         v.autoresizingMask = [.width, .height]
@@ -186,3 +203,5 @@ struct WorldContainer: NSViewRepresentable {
         v.display(model.current, view: model.view(for: model.current), direction: model.direction)
     }
 }
+
+final class DipView: NSView {}
