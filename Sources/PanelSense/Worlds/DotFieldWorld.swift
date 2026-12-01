@@ -49,7 +49,8 @@ final class DotFieldView: MetalSurfaceView {
     }
     required init?(coder: NSCoder) { fatalError() }
 
-    func reloadOptions() {
+    @discardableResult
+    func reloadOptions() -> Bool {
         let o = options
         spacing = ["fine": 16, "regular": 22, "wide": 30][o.string("spacing", "regular")] ?? 22
         lens = Float(o.double("lens", 0.5))
@@ -57,7 +58,8 @@ final class DotFieldView: MetalSurfaceView {
         volume = Float(o.double("volume", 1))
         Synth.shared.worldGain = volume
         refreshAccent()
-        if spacing != builtSpacing { builtSpacing = spacing; layoutDots() }
+        if spacing != builtSpacing { builtSpacing = spacing; layoutDots(); return true }
+        return false
     }
 
     private func refreshAccent() {
@@ -184,8 +186,7 @@ final class DotFieldView: MetalSurfaceView {
         enc.endEncoding()
         bloom.strength = SIMD4(0.35, 0.5, 1.0, 0.25)
         bloom.composite(cb, to: drawable, time: time)
-        cb.present(drawable)
-        cb.commit()
+        finish(cb, drawable)
     }
 }
 
@@ -197,5 +198,5 @@ final class DotFieldWorld: World {
     func pointer(_ e: PointerEvent) { view?.pointer(e) }
     func appear() { view?.appear() }
     func disappear() { view?.disappear() }
-    func settingsChanged() { view?.reloadOptions() }
+    func settingsChanged() -> Bool { view?.reloadOptions() ?? false }
 }

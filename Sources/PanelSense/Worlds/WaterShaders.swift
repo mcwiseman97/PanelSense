@@ -204,7 +204,7 @@ enum WaterShaders {
         float3 deep = U.tint.rgb;
         float vdepth = smoothstep(0.0, 1.0, uv.y * .5 + .3);
         float3 col = bedC * trans * U.tint.a + deep * (1.0 - trans) * (.42 + .30 * vdepth);
-        col += causTotal * U.sunCol.rgb * trans * .28;
+        col += causTotal * U.sunCol.rgb * trans * .20;
 
         // surface: Fresnel sky reflection and a crisp sun glint
         float3 N = normalize(float3(-g * 1.9, 1.0));
@@ -225,6 +225,9 @@ enum WaterShaders {
 
         // finishing: exposure, tone map, vignette, dither
         col = aces(col * 0.98);
+        float lum = dot(col, float3(.299, .587, .114));
+        col = mix(float3(lum), col, 1.3);
+        col = pow(col, float3(1.06));
         float2 vc = uv - .5;
         float vg = smoothstep(1.15, .25, length(vc * float2(1.55, 1.0)));
         col *= .52 + .48 * vg;

@@ -13,6 +13,15 @@ final class Haptics {
     private var lastAny: TimeInterval = 0
     private let performer = NSHapticFeedbackManager.defaultPerformer
 
+    /// Feedback for the app's own controls (sliders, reordering): ignores the pointer-in-panel rule but respects the Off setting.
+    func playUI(_ kind: Kind = .alignment) {
+        guard Settings.shared.haptics != .off else { return }
+        let now = ProcessInfo.processInfo.systemUptime
+        guard now - lastAny >= 0.03 else { return }
+        lastAny = now
+        performer.perform(kind == .levelChange ? .levelChange : .alignment, performanceTime: .now)
+    }
+
     func play(_ kind: Kind) {
         let level = Settings.shared.haptics
         guard level != .off, pointerInPanel else { return }

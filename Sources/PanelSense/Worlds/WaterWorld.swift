@@ -112,7 +112,8 @@ final class WaterView: MetalSurfaceView {
 
     // MARK: Options
 
-    func reloadOptions() {
+    @discardableResult
+    func reloadOptions() -> Bool {
         let o = options
         let newBed = ["pebbles": 0, "sand": 1, "slate": 2][o.string("bed", "pebbles")] ?? 0
         lightPreset = ["morning": 0, "midday": 1, "dusk": 2][o.string("light", "morning")] ?? 0
@@ -121,8 +122,10 @@ final class WaterView: MetalSurfaceView {
         clarity = Float(o.double("clarity", 0.45))
         volume = Float(o.double("volume", 1))
         Synth.shared.worldGain = volume
-        if newBed != bedType { bedType = newBed; rebuildBed() }
+        var rebuilt = false
+        if newBed != bedType { bedType = newBed; rebuildBed(); rebuilt = true }
         applyLight()
+        return rebuilt
     }
 
     private func applyLight() {
@@ -345,8 +348,7 @@ final class WaterView: MetalSurfaceView {
         enc.setFragmentTexture(bedTex, index: 1)
         enc.drawPrimitives(type: .triangle, vertexStart: 0, vertexCount: 3)
         enc.endEncoding()
-        cb.present(drawable)
-        cb.commit()
+        finish(cb, drawable)
     }
 }
 
@@ -362,5 +364,5 @@ final class WaterWorld: World {
     func pointer(_ e: PointerEvent) { view?.pointer(e) }
     func appear() { view?.appear() }
     func disappear() { view?.disappear() }
-    func settingsChanged() { view?.reloadOptions() }
+    func settingsChanged() -> Bool { view?.reloadOptions() ?? false }
 }

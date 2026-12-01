@@ -19,7 +19,8 @@ struct CapsuleSegmented<T: Hashable>: View {
                     Text(o.label)
                         .font(.system(size: 13, weight: on ? .semibold : .regular))
                         .foregroundStyle(on ? Color.primary : Color.secondary)
-                        .padding(.horizontal, 14)
+                        .lineLimit(1).fixedSize(horizontal: true, vertical: false)
+                        .padding(.horizontal, 10)
                         .frame(minWidth: minSegmentWidth, minHeight: height - 4)
                         .background {
                             if on {

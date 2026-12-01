@@ -87,6 +87,7 @@ struct SoundButton: View {
 
 struct Switcher: View {
     @ObservedObject var model: PanelModel
+    @ObservedObject private var settings = Settings.shared
     var ns: Namespace.ID
     var body: some View {
         HStack(spacing: 2) {

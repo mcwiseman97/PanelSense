@@ -25,6 +25,9 @@ final class PanelModel: ObservableObject {
     /// Direction of the last switch, for transitions (+1 = to the right).
     @Published private(set) var direction = 1
 
+    weak var container: WorldContainerView?
+    var onOpenSettings: (() -> Void)?
+    var onHide: (() -> Void)?
     private var worlds: [WorldID: any World] = [:]
     private var views: [WorldID: NSView] = [:]
     private var chromeTimer: Timer?
@@ -32,15 +35,23 @@ final class PanelModel: ObservableObject {
 
     var switcherWorlds: [WorldID] { settings.enabledWorlds }
 
-    init() {
+    /// A preview model (Settings window) never changes the remembered world and may show worlds that aren't in the switcher.
+    let isPreview: Bool
+
+    init(preview: Bool = false) {
+        isPreview = preview
         let s = Settings.shared
         current = s.enabledWorlds.contains(s.lastWorld) ? s.lastWorld : (s.enabledWorlds.first ?? .water)
         settings.$enabledWorlds.sink { [weak self] list in
-            guard let self else { return }
+            guard let self, !self.isPreview else { return }
             if !list.contains(self.current), let f = list.first { self.select(f, animated: false) }
         }.store(in: &bag)
         settings.$optionsRevision.sink { [weak self] _ in
-            DispatchQueue.main.async { self?.currentWorld.settingsChanged() }
+            DispatchQueue.main.async {
+                guard let self, self.isVisible else { return }
+                let rebuilt = self.currentWorld.settingsChanged()
+                if rebuilt && self.isPreview { self.container?.dip() }
+            }
         }.store(in: &bag)
     }
 
@@ -65,7 +76,7 @@ final class PanelModel: ObservableObject {
         if let a = list.firstIndex(of: current), let b = list.firstIndex(of: id) { direction = b > a ? 1 : -1 }
         if isVisible { currentWorld.disappear() }
         current = id
-        settings.lastWorld = id
+        if !isPreview { settings.lastWorld = id }
         if isVisible { _ = view(for: id); currentWorld.appear() }
         flashChrome()
     }

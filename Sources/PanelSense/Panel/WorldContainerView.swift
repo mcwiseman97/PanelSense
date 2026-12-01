@@ -60,6 +60,39 @@ final class WorldContainerView: NSView {
         }
     }
 
+    /// Fades through black: used when an option forces a world to rebuild, so the change settles instead of popping.
+    @MainActor func dip() {
+        let v = NSView(frame: bounds)
+        v.wantsLayer = true
+        v.layer?.backgroundColor = NSColor.black.cgColor
+        v.autoresizingMask = [.width, .height]
+        v.alphaValue = 0.6
+        addSubview(v)
+        NSAnimationContext.runAnimationGroup({ ctx in
+            ctx.duration = 0.5
+            ctx.timingFunction = CAMediaTimingFunction(name: .easeOut)
+            v.animator().alphaValue = 0
+        }, completionHandler: { v.removeFromSuperview() })
+    }
+
+    // MARK: Context menu
+
+    private var longPress: Timer?
+    private var pressOrigin: CGPoint = .zero
+
+    @objc private func menuSettings() { MainActor.assumeIsolated { model?.onOpenSettings?() } }
+    @objc private func menuHide() { MainActor.assumeIsolated { model?.onHide?() } }
+
+    @MainActor private func showMenu(at p: CGPoint) {
+        let menu = NSMenu()
+        let a = menu.addItem(withTitle: "Settings…", action: #selector(menuSettings), keyEquivalent: ","); a.target = self
+        a.image = NSImage(systemSymbolName: "gearshape", accessibilityDescription: nil)
+        let b = menu.addItem(withTitle: "Hide Panel", action: #selector(menuHide), keyEquivalent: ""); b.target = self
+        b.image = NSImage(systemSymbolName: "chevron.right.to.line", accessibilityDescription: nil)
+        menu.popUp(positioning: nil, at: p, in: self)
+    }
+    override func rightMouseDown(with e: NSEvent) { MainActor.assumeIsolated { showMenu(at: convert(e.locationInWindow, from: nil)) } }
+
     // MARK: Events
 
     @MainActor private func deliver(_ e: NSEvent, phase: PointerPhase) {
@@ -88,9 +121,32 @@ final class WorldContainerView: NSView {
         }
     }
     override func mouseMoved(with e: NSEvent) { MainActor.assumeIsolated { Haptics.shared.pointerInPanel = true; deliver(e, phase: .moved) } }
-    override func mouseDown(with e: NSEvent) { MainActor.assumeIsolated { isDown = true; deliver(e, phase: .down) } }
-    override func mouseDragged(with e: NSEvent) { MainActor.assumeIsolated { deliver(e, phase: .dragged) } }
-    override func mouseUp(with e: NSEvent) { MainActor.assumeIsolated { isDown = false; deliver(e, phase: .up) } }
+    override func mouseDown(with e: NSEvent) {
+        MainActor.assumeIsolated {
+            isDown = true; deliver(e, phase: .down)
+            // a long, still press opens the menu (not on Sand, where holding still before raking is normal)
+            longPress?.invalidate()
+            pressOrigin = convert(e.locationInWindow, from: nil)
+            if model?.current != .sand {
+                longPress = Timer.scheduledTimer(withTimeInterval: 0.9, repeats: false) { [weak self] _ in
+                    MainActor.assumeIsolated {
+                        guard let self, self.isDown else { return }
+                        self.isDown = false
+                        Haptics.shared.play(.levelChange)
+                        self.showMenu(at: self.pressOrigin)
+                    }
+                }
+            }
+        }
+    }
+    override func mouseDragged(with e: NSEvent) {
+        MainActor.assumeIsolated {
+            let p = convert(e.locationInWindow, from: nil)
+            if hypot(p.x - pressOrigin.x, p.y - pressOrigin.y) > 5 { longPress?.invalidate() }
+            deliver(e, phase: .dragged)
+        }
+    }
+    override func mouseUp(with e: NSEvent) { MainActor.assumeIsolated { longPress?.invalidate(); isDown = false; deliver(e, phase: .up) } }
     override func pressureChange(with e: NSEvent) { MainActor.assumeIsolated { deliver(e, phase: .pressure) } }
 
     override func scrollWheel(with e: NSEvent) {
@@ -117,6 +173,7 @@ struct WorldContainer: NSViewRepresentable {
     func makeNSView(context: Context) -> WorldContainerView {
         let v = WorldContainerView(frame: .zero)
         v.model = model
+        model.container = v
         v.display(model.current, view: model.view(for: model.current), direction: 1)
         return v
     }

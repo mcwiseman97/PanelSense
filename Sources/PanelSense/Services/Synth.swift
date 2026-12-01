@@ -70,6 +70,9 @@ final class Synth {
     private var rng: UInt32 = 0x9E3779B9
     /// Per-world output scale, set by the active world.
     var worldGain: Float = 1
+    /// Commands are dropped unless the engine is running and sound isn't suppressed (stops stray sounds queueing up).
+    var enabled = false
+    var suppressed = false
     /// Debug: peak output since last read.
     var peak: Float = 0
     var blocks = 0
@@ -127,6 +130,7 @@ final class Synth {
     // MARK: Main-thread API
 
     private func post(_ c: Cmd) {
+        guard enabled, !suppressed else { return }
         os_unfair_lock_lock(lock)
         if qCount < Self.queueCap { queue[qCount] = c; qCount += 1 }
         os_unfair_lock_unlock(lock)

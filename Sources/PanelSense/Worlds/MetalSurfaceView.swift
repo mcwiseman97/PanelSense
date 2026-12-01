@@ -131,6 +131,22 @@ class MetalSurfaceView: NSView {
 
     /// Override: (re)build size-dependent resources.
     func sizeChanged(_ size: CGSize) {}
+    /// Submit a frame. In capture mode the frame is rendered and kept instead of presented (used for thumbnails).
+    func finish(_ cb: MTLCommandBuffer, _ d: CAMetalDrawable) {
+        if captureMode { cb.commit(); cb.waitUntilCompleted(); captured = d.texture }
+        else { cb.present(d); cb.commit() }
+    }
+    var captureMode = false { didSet { metalLayer.framebufferOnly = !captureMode } }
+    private(set) var captured: MTLTexture?
+    /// False while a world is still preparing its resources.
+    var isReady: Bool { true }
+    /// Renders one frame without a window or display link and returns the texture (capture mode only).
+    func renderOffscreen(dt: Double) -> MTLTexture? {
+        guard let d = metalLayer.nextDrawable() else { return nil }
+        captured = nil
+        render(dt: dt, drawable: d)
+        return captured
+    }
     /// Override: advance and draw one frame.
     func render(dt: Double, drawable: CAMetalDrawable) {}
 

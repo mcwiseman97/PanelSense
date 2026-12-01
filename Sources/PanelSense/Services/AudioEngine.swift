@@ -53,6 +53,7 @@ final class AudioEngine {
             engine.prepare()
             do { try engine.start(); running = true } catch { NSLog("PanelSense: audio engine failed to start: \(error)") }
         }
+        Synth.shared.enabled = true
         fade(to: desiredGain, duration: 0.3)
     }
 
@@ -60,6 +61,7 @@ final class AudioEngine {
 
     func stop() {
         guard running else { return }
+        Synth.shared.enabled = false
         fade(to: 0, duration: 0.15) { [weak self] in
             guard let self, self.target == 0 else { return }
             self.engine.pause()

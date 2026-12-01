@@ -27,6 +27,8 @@ final class PanelController {
     var isShown: Bool { state == .showing || state == .shown }
 
     func start() {
+        model.onOpenSettings = { [weak self] in self?.onOpenSettings() }
+        model.onHide = { [weak self] in self?.hide() }
         trigger.isPanelHidden = { [weak self] in self?.state == .hidden }
         trigger.onTrigger = { [weak self] screen in self?.show(on: screen) }
         trigger.start()
@@ -139,12 +141,15 @@ final class PanelController {
         window.ignoresMouseEvents = true
         updateClickThrough()
         startWatching()
+        HotKey.settings.onPress = { [weak self] in self?.onOpenSettings() }
+        HotKey.settings.register(code: 43, modifiers: 256)     // ⌘, while the panel is open
     }
 
     func hide(animated: Bool = true) {
         guard isShown else { return }
         state = .hiding
         stopWatching()
+        HotKey.settings.unregister()
         Haptics.shared.pointerInPanel = false
         AudioEngine.shared.stop()
         guard let container, let layer = container.slider.layer, animated else {

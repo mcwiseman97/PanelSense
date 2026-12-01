@@ -85,14 +85,16 @@ final class LightHarpView: MetalSurfaceView {
     }
     required init?(coder: NSCoder) { fatalError() }
 
-    func reloadOptions() {
+    @discardableResult
+    func reloadOptions() -> Bool {
         let o = options
         let n = Int(o.double("strings", 7)); count = [5, 7, 9].contains(n) ? n : 7
         scale = o.string("scale", "pentatonic"); timbre = o.string("timbre", "harp"); palette = o.string("palette", "aurora")
         volume = Float(o.double("volume", 1))
         Synth.shared.worldGain = volume
         let key = "\(count)-\(scale)-\(palette)"
-        if key != builtKey { builtKey = key; rebuild() }
+        if key != builtKey { builtKey = key; rebuild(); return true }
+        return false
     }
     override func sizeChanged(_ s: CGSize) {
         size = s
@@ -197,7 +199,7 @@ final class LightHarpView: MetalSurfaceView {
     private func stepSim(_ dt: Float) {
         let NN = Self.NN
         let H = Float(size.height), dx = H / Float(NN - 1)
-        let c: Float = 7000
+        let c: Float = 5.0 * H      // proportional to the string length so the sim stays stable at any panel size
         let sub: Float = 1.0 / 600
         simAccum += dt
         var steps = 0
@@ -282,8 +284,7 @@ final class LightHarpView: MetalSurfaceView {
         enc.endEncoding()
         bloom.strength = SIMD4(0.65, 0.85, 1.0, 0.35)
         bloom.composite(cb, to: drawable, time: time)
-        cb.present(drawable)
-        cb.commit()
+        finish(cb, drawable)
     }
 }
 
@@ -295,5 +296,5 @@ final class LightHarpWorld: World {
     func pointer(_ e: PointerEvent) { view?.pointer(e) }
     func appear() { view?.appear() }
     func disappear() { view?.disappear() }
-    func settingsChanged() { view?.reloadOptions() }
+    func settingsChanged() -> Bool { view?.reloadOptions() ?? false }
 }

@@ -61,6 +61,7 @@ final class Settings: ObservableObject {
     /// Seconds. 0 ... 0.4
     @Published var pushDelay: Double { didSet { d.set(pushDelay, forKey: "pushDelay") } }
     @Published var hotkeyCode: Int { didSet { d.set(hotkeyCode, forKey: "hotkeyCode") } }
+    @Published var hotkeyLabel: String { didSet { d.set(hotkeyLabel, forKey: "hotkeyLabel") } }
     @Published var hotkeyModifiers: Int { didSet { d.set(hotkeyModifiers, forKey: "hotkeyMods") } }
     @Published var noFullScreen: Bool { didSet { d.set(noFullScreen, forKey: "noFullScreen") } }
     @Published var haptics: HapticsLevel { didSet { d.set(haptics.rawValue, forKey: "haptics") } }
@@ -81,6 +82,7 @@ final class Settings: ObservableObject {
         displayID = d.object(forKey: "displayID") != nil ? UInt32(d.integer(forKey: "displayID")) : nil
         pushDelay = d.object(forKey: "pushDelay") as? Double ?? 0.12
         hotkeyCode = d.object(forKey: "hotkeyCode") as? Int ?? 49   // space
+        hotkeyLabel = d.string(forKey: "hotkeyLabel") ?? "Space"
         hotkeyModifiers = d.object(forKey: "hotkeyMods") as? Int ?? (4096 | 2048) // control + option (Carbon)
         noFullScreen = d.bool(forKey: "noFullScreen")
         haptics = HapticsLevel(rawValue: d.string(forKey: "haptics") ?? "") ?? .full

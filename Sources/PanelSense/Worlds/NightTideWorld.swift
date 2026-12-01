@@ -78,14 +78,17 @@ final class NightTideView: MetalSurfaceView {
     }
     required init?(coder: NSCoder) { fatalError() }
 
-    func reloadOptions() {
+    @discardableResult
+    func reloadOptions() -> Bool {
         let o = options
         glow = o.string("glow", "cyan"); afterglow = o.string("afterglow", "medium")
         plankton = o.string("plankton", "normal"); chimes = o.string("chimes", "on") == "on"
         volume = Float(o.double("volume", 1))
         Synth.shared.worldGain = volume
-        let n = ["sparse": 420, "normal": 820, "dense": 1300][plankton] ?? 820
-        if n != builtCount { builtCount = n; spawn() }
+        let areaScale = size.width > 10 ? min(1, Float(size.width * size.height) / (344 * 900)) : 1
+        let n = max(120, Int(Float(["sparse": 420, "normal": 820, "dense": 1300][plankton] ?? 820) * areaScale))
+        if n != builtCount { builtCount = n; spawn(); return true }
+        return false
     }
 
     override func sizeChanged(_ s: CGSize) {
@@ -231,8 +234,7 @@ final class NightTideView: MetalSurfaceView {
         enc.endEncoding()
         bloom.strength = SIMD4(0.55, 0.8, 1.05, 0.30)
         bloom.composite(cb, to: drawable, time: time)
-        cb.present(drawable)
-        cb.commit()
+        finish(cb, drawable)
     }
 }
 
@@ -244,5 +246,5 @@ final class NightTideWorld: World {
     func pointer(_ e: PointerEvent) { view?.pointer(e) }
     func appear() { view?.appear() }
     func disappear() { view?.disappear() }
-    func settingsChanged() { view?.reloadOptions() }
+    func settingsChanged() -> Bool { view?.reloadOptions() ?? false }
 }

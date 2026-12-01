@@ -111,14 +111,17 @@ final class LeafView: MetalSurfaceView {
 
     // MARK: Options
 
-    func reloadOptions() {
+    @discardableResult
+    func reloadOptions() -> Bool {
         let o = options
         season = o.string("season", "peak"); density = o.string("density", "full")
         ground = o.string("ground", "forest"); breeze = o.string("breeze", "gentle")
         volume = Float(o.double("volume", 1))
         Synth.shared.worldGain = volume
-        if "\(season)-\(density)" != builtKey { builtKey = "\(season)-\(density)"; rebuildLeaves() }
-        if ground != builtGround { builtGround = ground; rebuildFloor() }
+        var rebuilt = false
+        if "\(season)-\(density)" != builtKey { builtKey = "\(season)-\(density)"; rebuildLeaves(); rebuilt = true }
+        if ground != builtGround { builtGround = ground; rebuildFloor(); rebuilt = true }
+        return rebuilt
     }
 
     override func sizeChanged(_ size: CGSize) {
@@ -173,7 +176,8 @@ final class LeafView: MetalSurfaceView {
     private func rebuildLeaves() {
         guard builtSize.width > 10 else { return }
         let W = Float(builtSize.width), H = Float(builtSize.height)
-        let count = ["light": 150, "full": 230, "deep": 310][density] ?? 230
+        let areaScale = min(1, Float(builtSize.width * builtSize.height) / (344 * 900))
+        let count = max(40, Int(Float(["light": 150, "full": 230, "deep": 310][density] ?? 230) * areaScale))
         let pal = palette(season)
         let totalW = pal.entries.reduce(0) { $0 + $1.weight }
         func lin(_ c: SIMD3<Float>) -> SIMD3<Float> { SIMD3(powf(max(c.x, 0), 2.2), powf(max(c.y, 0), 2.2), powf(max(c.z, 0), 2.2)) }
@@ -432,8 +436,7 @@ final class LeafView: MetalSurfaceView {
             enc.drawPrimitives(type: .triangle, vertexStart: 0, vertexCount: 6)
         }
         enc.endEncoding()
-        cb.present(drawable)
-        cb.commit()
+        finish(cb, drawable)
     }
 }
 
@@ -445,5 +448,5 @@ final class LeafWorld: World {
     func pointer(_ e: PointerEvent) { view?.pointer(e) }
     func appear() { view?.appear() }
     func disappear() { view?.disappear() }
-    func settingsChanged() { view?.reloadOptions() }
+    func settingsChanged() -> Bool { view?.reloadOptions() ?? false }
 }

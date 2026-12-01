@@ -94,6 +94,7 @@ final class SandView: MetalSurfaceView {
     private var generation = 0
 
     // dirty region (texels)
+    override var isReady: Bool { field?.ready == true && tex != nil }
     private var dirty: (x0: Int, y0: Int, x1: Int, y1: Int)?
 
     // rake
@@ -126,7 +127,8 @@ final class SandView: MetalSurfaceView {
 
     // MARK: Options
 
-    func reloadOptions() {
+    @discardableResult
+    func reloadOptions() -> Bool {
         let o = options
         sandType = o.string("sand", "dune")
         let tc = Int(o.double("tines", 5)); tineCount = [3, 5, 7].contains(tc) ? tc : 5
@@ -139,7 +141,9 @@ final class SandView: MetalSurfaceView {
         case "grey": uniforms.sandCol = SIMD4(srgb(0.70, 0.69, 0.66), 1)
         default: uniforms.sandCol = SIMD4(srgb(0.86, 0.72, 0.52), 1)
         }
-        if sm != stoneMode { stoneMode = sm; rebuildField() }
+        var rebuilt = false
+        if sm != stoneMode { stoneMode = sm; rebuildField(); rebuilt = true }
+        return rebuilt
     }
     private var stoneMode: String {
         get { builtStones }
@@ -440,8 +444,7 @@ final class SandView: MetalSurfaceView {
         enc.setFragmentTexture(tex, index: 0)
         enc.drawPrimitives(type: .triangle, vertexStart: 0, vertexCount: 3)
         enc.endEncoding()
-        cb.present(drawable)
-        cb.commit()
+        finish(cb, drawable)
     }
     private var lastCarveTime: Double = CACurrentMediaTime()
     private func lastMoveTime(_ eventTs: TimeInterval) -> Double {
@@ -460,7 +463,7 @@ final class SandWorld: World {
     func pointer(_ e: PointerEvent) { view?.pointer(e) }
     func appear() { view?.appear() }
     func disappear() { view?.disappear() }
-    func settingsChanged() { view?.reloadOptions() }
+    func settingsChanged() -> Bool { view?.reloadOptions() ?? false }
     /// Smooth button.
     func smooth() { view?.smooth() }
 }

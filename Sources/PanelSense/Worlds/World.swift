@@ -35,7 +35,8 @@ protocol World: AnyObject {
     /// Stop all rendering and audio and release GPU work.
     func disappear()
     /// Options changed in Settings.
-    func settingsChanged()
+    /// Options changed in Settings. Returns true when the world had to rebuild (so the preview can fade through it).
+    func settingsChanged() -> Bool
 }
 
 extension World {
@@ -43,5 +44,5 @@ extension World {
     var hint: String { Self.id.hint }
     var symbol: String { Self.id.symbol }
     func scroll(_ e: ScrollEvent) {}
-    func settingsChanged() {}
+    func settingsChanged() -> Bool { false }
 }

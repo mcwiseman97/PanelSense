@@ -35,6 +35,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         case "show": panel.show(on: nil)
         case "hide": panel.hide()
         case "settings": SettingsWindowController.shared.show()
+        case "thumbs": RenderService.shared.loadThumbnails()
         case "peak":
             let sy = Synth.shared
             let txt = "peak=\(sy.peak) blocks=\(sy.blocks) engineRunning=\(AudioEngine.shared.running)\n"
