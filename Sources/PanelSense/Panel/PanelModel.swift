@@ -9,7 +9,9 @@ enum WorldRegistry {
         case .water: return WaterWorld()
         case .sand: return SandWorld()
         case .leaves: return LeafWorld()
-        default: return PlaceholderWorld(id)
+        case .tide: return NightTideWorld()
+        case .harp: return LightHarpWorld()
+        case .dots: return DotFieldWorld()
         }
     }
 }

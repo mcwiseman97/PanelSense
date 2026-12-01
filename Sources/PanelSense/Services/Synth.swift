@@ -41,6 +41,20 @@ final class Synth {
         var pink: Float = 0
     }
 
+    struct KS {
+        var active = false
+        var len: Int32 = 0, idx: Int32 = 0
+        var apA: Float = 0, apX: Float = 0, apY: Float = 0
+        var decay: Float = 0.999, gain: Float = 0.1, send: Float = 0.5
+        var panL: Float = 0.7, panR: Float = 0.7
+        var age: Float = 0, life: Float = 5
+        var damp: Float = 0.5
+    }
+    static let ksCount = 16
+    static let ksCap = 2048
+    private let ks: UnsafeMutablePointer<KS>
+    private let ksBuf: UnsafeMutablePointer<Float>
+
     struct Cmd { var kind: Int32 = 0; var a: Float = 0, b: Float = 0, c: Float = 0, d: Float = 0, e: Float = 0, f: Float = 0, g: Float = 0 }
 
     static let maxVoices = 96
@@ -85,6 +99,8 @@ final class Synth {
         self.sampleRate = sr
         voices = .allocate(capacity: Self.maxVoices)
         voices.initialize(repeating: Voice(), count: Self.maxVoices)
+        ks = .allocate(capacity: Self.ksCount); ks.initialize(repeating: KS(), count: Self.ksCount)
+        ksBuf = .allocate(capacity: Self.ksCount * Self.ksCap); ksBuf.initialize(repeating: 0, count: Self.ksCount * Self.ksCap)
         beds = .allocate(capacity: Self.bedCount)
         beds.initialize(repeating: Bed(), count: Self.bedCount)
         queue = .allocate(capacity: Self.queueCap)
@@ -128,6 +144,10 @@ final class Synth {
     func partials(freq: Float, gain: Float, decay: Float, send: Float = 0.5, pan: Float = 0, set: Int = 0) {
         post(Cmd(kind: 3, a: freq, b: gain * worldGain, c: decay, d: send, e: pan, f: Float(set)))
     }
+    /// Karplus-Strong plucked string. `tau` ring time (s), `bright` 0 soft ... 1 bright.
+    func pluck(freq: Float, gain: Float, tau: Float = 3, bright: Float = 0.6, send: Float = 0.5, pan: Float = 0) {
+        post(Cmd(kind: 4, a: freq, b: gain * worldGain, c: tau, d: send, e: pan, f: bright))
+    }
     /// Continuously controlled noise bed. type: 0 bandpass, 1 lowpass, 2 highpass.
     func bed(_ i: Int, gain: Float, cutoff: Float, q: Float = 0.7, type: Int32 = 0, send: Float = 0.12) {
         guard i >= 0, i < Self.bedCount else { return }
@@ -146,7 +166,38 @@ final class Synth {
         return Float(Int32(bitPattern: rng)) * (1.0 / 2147483648.0)
     }
 
+    private func spawnKS(_ c: Cmd) {
+        var slot = 0, oldest: Float = -1
+        for i in 0..<Self.ksCount {
+            if !ks[i].active { slot = i; oldest = .greatestFiniteMagnitude; break }
+            if ks[i].age > oldest { oldest = ks[i].age; slot = i }
+        }
+        let f = max(c.a, 40)
+        let total = sampleRate / f - 0.5
+        var L = Int(total)
+        let frac = total - Float(L)
+        L = min(max(L, 4), Self.ksCap - 2)
+        var k = KS()
+        k.active = true; k.len = Int32(L); k.idx = 0
+        k.apA = (1 - frac) / (1 + frac)
+        k.decay = expf(-1 / (f * max(c.c, 0.2)))
+        k.gain = c.b; k.send = c.d
+        let pan = max(-1, min(1, c.e)); let ang = (pan + 1) * 0.25 * .pi
+        k.panL = cosf(ang) * 1.2; k.panR = sinf(ang) * 1.2
+        k.life = c.c * 3.2
+        // excitation: noise smoothed by a one-pole low-pass; brighter = less smoothing
+        let b = ksBuf + slot * Self.ksCap
+        let a = 0.25 + 0.7 * max(0, min(1, c.f))
+        var z: Float = 0
+        for i in 0..<L { z += a * (noise() - z); b[i] = z * (1.5 + (1 - a) * 2) }
+        // remove DC and shape (pluck position: a gentle comb)
+        var mean: Float = 0; for i in 0..<L { mean += b[i] }; mean /= Float(L)
+        for i in 0..<L { b[i] -= mean }
+        ks[slot] = k
+    }
+
     private func spawn(_ c: Cmd) {
+        if c.kind == 4 { spawnKS(c); return }
         // find a free voice, else steal the oldest
         var idx = -1
         var oldest: Float = -1
@@ -286,6 +337,28 @@ final class Synth {
                 if v.pointee.age > v.pointee.attack + v.pointee.decay * 9 { v.pointee.kind = 0 }
                 dryL += s * v.pointee.panL; dryR += s * v.pointee.panR
                 send += s * v.pointee.send
+            }
+
+            // plucked strings
+            for ki in 0..<Self.ksCount {
+                let k = ks + ki
+                if !k.pointee.active { continue }
+                let buf = ksBuf + ki * Self.ksCap
+                let L = Int(k.pointee.len)
+                let i = Int(k.pointee.idx)
+                let nx = i + 1 >= L ? 0 : i + 1
+                let y = buf[i]
+                let avg = (y + buf[nx]) * 0.5
+                // fractional-delay all-pass keeps the pitch in tune
+                let ap = k.pointee.apA * (avg - k.pointee.apY) + k.pointee.apX
+                k.pointee.apX = avg; k.pointee.apY = ap
+                buf[i] = ap * k.pointee.decay
+                k.pointee.idx = Int32(nx)
+                let o = y * k.pointee.gain
+                k.pointee.age += dt
+                if k.pointee.age > k.pointee.life { k.pointee.active = false }
+                dryL += o * k.pointee.panL; dryR += o * k.pointee.panR
+                send += o * k.pointee.send
             }
 
             // reverb (FDN)
