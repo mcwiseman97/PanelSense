@@ -6,6 +6,11 @@ struct PanelRootView: View {
     @Namespace private var ns
     var onOpenSettings: () -> Void = {}
 
+    private var hint: String {
+        if model.current == .sand { return (SandTool(rawValue: settings.string(.sand, "tool", default: "rake")) ?? .rake).hint }
+        return model.current.hint
+    }
+
     var body: some View {
         ZStack {
             WorldContainer(model: model)
@@ -24,7 +29,7 @@ struct PanelRootView: View {
                         Text(model.current.title)
                             .font(.system(size: 20, weight: .semibold, design: .default))
                             .shadow(color: .black.opacity(0.45), radius: 5, y: 1)
-                        Text(model.current.hint)
+                        Text(hint)
                             .font(.system(size: 13))
                             .opacity(0.78)
                             .shadow(color: .black.opacity(0.5), radius: 4, y: 1)
@@ -38,6 +43,7 @@ struct PanelRootView: View {
                     VStack(alignment: .trailing, spacing: 10) {
                         SoundButton(on: settings.soundOn) { settings.soundOn.toggle(); AudioEngine.shared.refreshLevel() }
                         if model.current == .sand {
+                            SandToolPicker(settings: settings, onChange: { model.flashChrome() })
                             Button { (model.world(.sand) as? SandWorld)?.smooth() } label: {
                                 Text("Smooth")
                                     .font(.system(size: 13, weight: .medium))
@@ -123,5 +129,47 @@ struct Switcher: View {
         .shadow(color: .black.opacity(0.3), radius: 10, y: 5)
         .accessibilityElement(children: .contain)
         .accessibilityLabel("World switcher")
+    }
+}
+
+
+/// Compact glass tool picker for the Sand world.
+struct SandToolPicker: View {
+    @ObservedObject var settings: Settings
+    var onChange: () -> Void
+    @Environment(\.colorSchemeContrast) private var contrast
+    @Namespace private var ns
+    private var current: SandTool { SandTool(rawValue: settings.string(.sand, "tool", default: "rake")) ?? .rake }
+
+    var body: some View {
+        HStack(spacing: 1) {
+            ForEach(SandTool.allCases) { t in
+                let on = t == current
+                Button {
+                    withAnimation(.spring(response: 0.3, dampingFraction: 0.82)) { settings.set(.sand, "tool", t.rawValue) }
+                    Haptics.shared.playUI(.alignment)
+                    onChange()
+                } label: {
+                    Group {
+                        if t == .finger { Image(systemName: "hand.point.up.left.fill").font(.system(size: 12, weight: .medium)) }
+                        else { SandToolIcon(tool: t.rawValue).frame(width: 15, height: 15) }
+                    }
+                    .foregroundStyle(.white.opacity(on ? 1 : 0.62))
+                    .frame(width: 30, height: 28)
+                    .background {
+                        if on { Capsule().fill(.white.opacity(0.24)).matchedGeometryEffect(id: "sel", in: ns) }
+                    }
+                    .contentShape(Capsule())
+                }
+                .buttonStyle(PressStyle())
+                .accessibilityLabel(t.title)
+                .accessibilityAddTraits(on ? .isSelected : [])
+            }
+        }
+        .padding(3)
+        .background(Glass().clipShape(Capsule()))
+        .overlay(Capsule().strokeBorder(.white.opacity(contrast == .increased ? 0.7 : 0.22), lineWidth: contrast == .increased ? 1 : 0.5))
+        .accessibilityElement(children: .contain)
+        .accessibilityLabel("Sand tools")
     }
 }

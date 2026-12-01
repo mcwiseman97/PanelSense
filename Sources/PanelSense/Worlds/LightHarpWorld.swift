@@ -286,6 +286,11 @@ final class LightHarpView: MetalSurfaceView {
         bloom.composite(cb, to: drawable, time: time)
         finish(cb, drawable)
     }
+
+    func demo() {
+        let w = bounds.width, h = bounds.height
+        runGesture(duration: 0.7, down: false, path: { t in CGPoint(x: w * (0.04 + 0.92 * t), y: h * (0.42 + 0.03 * sin(t * 8))) }, handler: { [weak self] e in self?.pointer(e) })
+    }
 }
 
 @MainActor
@@ -297,4 +302,5 @@ final class LightHarpWorld: World {
     func appear() { view?.appear() }
     func disappear() { view?.disappear() }
     func settingsChanged() -> Bool { view?.reloadOptions() ?? false }
+    func demo() { view?.demo() }
 }

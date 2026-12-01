@@ -140,6 +140,37 @@ class MetalSurfaceView: NSView {
         }
     }
 
+    // MARK: Scripted gestures (Settings preview demos)
+
+    private var gestureTimer: Timer?
+    /// Plays a pointer path through `handler`. `path` maps 0...1 to a point in view coordinates.
+    func runGesture(duration: Double, down: Bool, path: @escaping (Double) -> CGPoint, handler: @escaping (PointerEvent) -> Void) {
+        gestureTimer?.invalidate()
+        noteInput()
+        let dt = 1.0 / 60
+        var t = 0.0
+        var last = path(0)
+        func ev(_ p: CGPoint, _ v: CGVector, _ phase: PointerPhase) -> PointerEvent {
+            PointerEvent(location: p, velocity: v, pressure: phase == .moved ? 0 : 0.6, phase: phase, isDown: down && phase != .up, timestamp: ProcessInfo.processInfo.systemUptime)
+        }
+        handler(ev(last, .zero, down ? .down : .moved))
+        gestureTimer = Timer.scheduledTimer(withTimeInterval: dt, repeats: true) { [weak self] timer in
+            MainActor.assumeIsolated {
+                t += dt
+                let p = path(min(t / duration, 1))
+                let v = CGVector(dx: (p.x - last.x) / dt, dy: (p.y - last.y) / dt)
+                last = p
+                self?.noteInput()
+                handler(ev(p, v, down ? .dragged : .moved))
+                if t >= duration {
+                    timer.invalidate()
+                    handler(ev(p, .zero, down ? .up : .exited))
+                }
+            }
+        }
+    }
+    func cancelGesture() { gestureTimer?.invalidate(); gestureTimer = nil }
+
     /// Override: (re)build size-dependent resources.
     func sizeChanged(_ size: CGSize) {}
     /// Submit a frame. In capture mode the frame is rendered and kept instead of presented (used for thumbnails).
@@ -168,6 +199,7 @@ class MetalSurfaceView: NSView {
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.12) { [weak self] in self?.remakeLinkIfNeeded() }
     }
     func stopRendering() {
+        cancelGesture()
         wantsRunning = false
         link?.invalidate(); link = nil
         watchdog?.invalidate(); watchdog = nil

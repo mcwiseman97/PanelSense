@@ -30,7 +30,7 @@ final class PanelController {
     func start() {
         model.onOpenSettings = { [weak self] in self?.onOpenSettings() }
         model.onHide = { [weak self] in self?.hide() }
-        trigger.isPanelHidden = { [weak self] in self?.state == .hidden }
+        trigger.isPanelHidden = { [weak self] in self?.state == .hidden || self?.state == .hiding }
         trigger.onTrigger = { [weak self] screen in self?.show(on: screen) }
         trigger.start()
         screenObserver = NotificationCenter.default.addObserver(forName: NSApplication.didChangeScreenParametersNotification, object: nil, queue: .main) { [weak self] _ in
@@ -154,6 +154,7 @@ final class PanelController {
     func hide(animated: Bool = true) {
         guard isShown else { return }
         state = .hiding
+        trigger.panelWillHide()
         stopWatching()
         HotKey.settings.unregister()
         Haptics.shared.pointerInPanel = false
@@ -186,7 +187,6 @@ final class PanelController {
         window?.orderOut(nil)
         container?.slider.layer?.removeAllAnimations()
         model.panelDidHide()
-        trigger.panelDidHide()
     }
 
     // MARK: Animation helpers
@@ -200,7 +200,7 @@ final class PanelController {
         a.damping = 4 * .pi * ratio / response
         a.fromValue = NSValue(caTransform3D: from)
         a.toValue = NSValue(caTransform3D: to)
-        a.duration = a.settlingDuration
+        a.duration = settleFast ? min(a.settlingDuration, 0.5) : a.settlingDuration
         a.isRemovedOnCompletion = true
         return a
     }

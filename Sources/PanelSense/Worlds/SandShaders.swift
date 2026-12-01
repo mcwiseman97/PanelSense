@@ -5,10 +5,9 @@ enum SandShaders {
         float4 a;          // width pt, height pt, texel scale, time
         float4 sandCol;    // linear rgb
         float4 light;      // xyz toward the light
-        float4 stone[3];   // cx, cy, rx, ry (pt)
-        float4 stoneB[3];  // rot, seed, active, tone
-        float4 tine[7];    // x, y (pt), active, 0
-        float4 head;       // x: rake active, y: tine count, z: sweep y (pt, <0 none), w: reduce motion
+        float4 head;       // x: tool tips visible, y: tip count, z: sweep y (pt, <0 none), w: tip radius (pt)
+        float4 grain;      // x: grain cell (px), y: micro-relief amplitude, z: sparkle threshold, w: stone count
+        float4 tool;       // x: 0 round tips, 1 flat bar
     };
 
     float stoneD(float2 p, float4 s, float4 sb) {
@@ -25,11 +24,8 @@ enum SandShaders {
         return dome + (fbm(p * .38 + sb.y) - .5) * 1.4 * step(d, 1.0);
     }
 
-    float3 sandAt(texture2d<float> hb, sampler sm, float2 uv, float2 dims) {
-        return hb.sample(sm, uv).rgb;
-    }
-
-    fragment float4 sandFrag(VOut in [[stage_in]], constant SandU& U [[buffer(0)]], texture2d<float> hb [[texture(0)]]) {
+    fragment float4 sandFrag(VOut in [[stage_in]], constant SandU& U [[buffer(0)]], constant float4* stones [[buffer(1)]],
+                             constant float4* tips [[buffer(2)]], texture2d<float> hb [[texture(0)]]) {
         constexpr sampler sm(address::clamp_to_edge, filter::nearest);
         float2 size = U.a.xy; float s = U.a.z;
         float2 dims = float2(hb.get_width(), hb.get_height());
@@ -41,17 +37,18 @@ enum SandShaders {
         float H0 = c.x, B0 = c.y;
         float hxm = hb.sample(sm, uv - float2(e.x, 0)).r, hxp = hb.sample(sm, uv + float2(e.x, 0)).r;
         float hym = hb.sample(sm, uv - float2(0, e.y)).r, hyp = hb.sample(sm, uv + float2(0, e.y)).r;
+        // grain: extra micro-relief whose cell size and strength the Grain option controls
+        float2 gc = floor(px / U.grain.x);
+        float gx = hash21(gc + float2(1, 0)) - hash21(gc - float2(1, 0)), gy = hash21(gc + float2(0, 1)) - hash21(gc - float2(0, 1));
         float k = s * .5 * 1.65;
-        float3 N = normalize(float3(-(hxp - hxm) * k, -(hyp - hym) * k, 1.0));
+        float3 N = normalize(float3(-(hxp - hxm) * k - gx * U.grain.y, -(hyp - hym) * k - gy * U.grain.y, 1.0));
         float3 L = normalize(U.light.xyz);
         float df = max(dot(N, L), 0.0);
         float shade = .40 + .82 * df;
 
-        // cavity: furrows read darker, berms a touch brighter
         float cav = H0 - B0;
         shade *= 1.0 + clamp(cav * .17, -.42, .10);
 
-        // height-field self shadow toward the light
         float2 L2 = normalize(L.xy + 1e-5);
         float sh = 0.0;
         const float dist[5] = {1.5, 3.0, 5.0, 8.0, 12.0};
@@ -62,52 +59,55 @@ enum SandShaders {
         }
         shade *= 1.0 - .34 * sh;
 
-        float g = hash21(px);
+        float g = hash21(px / max(U.grain.x * .5, .5));
         float3 base = U.sandCol.rgb * (.93 + .14 * g) * (.95 + .10 * fbm(pt * .012));
-        float spark = (g > .9935 && df > .35) ? .55 * df : 0.0;
+        float spark = (hash21(px + 7.0) > U.grain.z && df > .30) ? .60 * df : 0.0;
         float3 col = base * shade + base * float3(.10, .04, .0) * (1.0 - df) * .35 + spark * float3(1.0, .96, .86);
 
-        // stones, drawn analytically with their own light, speckle, contact shadow
-        for (int i = 0; i < 3; i++) {
-            if (U.stoneB[i].z < .5) continue;
-            float4 st = U.stone[i], sb = U.stoneB[i];
+        // stones: preset layout and any the user has placed
+        int n = int(U.grain.w + .5);
+        for (int i = 0; i < n; i++) {
+            float4 st = stones[i], sb = stones[12 + i];
+            float reach = max(st.z, st.w) * 2.4;
+            if (distance(pt, st.xy) > reach) continue;
             float d = stoneD(pt, st, sb);
-            // soft cast shadow, away from the light
             float sd = stoneD(pt - float2(8.0, 10.0) * (min(st.z, st.w) / 30.0), st, sb);
             float cast = (1.0 - smoothstep(.80, 1.45, sd)) * .46;
             float ao = (1.0 - smoothstep(1.0, 1.20, d)) * .50;
-            col *= 1.0 - max(cast, ao) * step(1.0, d + .0001) * 1.0;
+            col *= 1.0 - max(cast, ao) * step(1.0, d + .0001);
             if (d < 1.03) {
                 float h = stoneH(pt, st, sb);
                 float hx = stoneH(pt + float2(1, 0), st, sb) - h, hy = stoneH(pt + float2(0, 1), st, sb) - h;
-                float3 n = normalize(float3(-hx * 1.5, -hy * 1.5, 1.0));
+                float3 nn = normalize(float3(-hx * 1.5, -hy * 1.5, 1.0));
                 float tone = sb.w;
-                float3 gc = mix(float3(.55, .56, .57), float3(.64, .56, .47), tone);
-                gc *= .75 + .5 * fbm(pt * .22 + sb.y * 3.0);
+                float3 gcol = mix(float3(.55, .56, .57), float3(.64, .56, .47), tone);
+                gcol *= .75 + .5 * fbm(pt * .22 + sb.y * 3.0);
                 float spk = hash21(floor(pt * 2.4) + sb.y);
-                gc *= 1.0 - .30 * step(.9, spk) + .35 * step(spk, .045);
+                gcol *= 1.0 - .30 * step(.9, spk) + .35 * step(spk, .045);
                 float vein = smoothstep(.06, .0, abs(sin(dot(pt, float2(.18, .09)) + fbm(pt * .06) * 5.0)));
-                gc = mix(gc, float3(.78, .76, .72), vein * .5 * step(.5, hash11(sb.y * 3.7)));
-                gc = srgb2lin(gc);
-                float lamb = max(dot(n, L), 0.0);
+                gcol = mix(gcol, float3(.78, .76, .72), vein * .5 * step(.5, hash11(sb.y * 3.7)));
+                gcol = srgb2lin(gcol);
+                float lamb = max(dot(nn, L), 0.0);
                 float3 Hh = normalize(L + float3(0, 0, 1));
-                float spec = pow(max(dot(n, Hh), 0.0), 30.0) * .22;
+                float spec = pow(max(dot(nn, Hh), 0.0), 30.0) * .22;
                 float rim = mix(.45, 1.0, 1.0 - pow(clamp(d, 0.0, 1.0), 4.0));
-                float3 sc = gc * (.16 + 1.05 * lamb) * rim + spec;
+                float3 sc = gcol * (.16 + 1.05 * lamb) * rim + spec;
                 col = mix(col, sc, 1.0 - smoothstep(.985, 1.03, d));
             }
         }
 
-        // rake tine tips
+        // tool tips while the tool is down
         if (U.head.x > .5) {
-            for (int t = 0; t < 7; t++) {
-                if (float(t) >= U.head.y) break;
-                float2 tp = U.tine[t].xy;
+            int tn = int(U.head.y + .5);
+            float r = U.head.w;
+            for (int t = 0; t < 16; t++) {
+                if (t >= tn) break;
+                float2 tp = tips[t].xy;
                 float dd = length(pt - tp);
-                col *= 1.0 - .30 * (1.0 - smoothstep(1.0, 6.5, length(pt - tp - float2(3.2, 4.2))));
-                float tip = 1.0 - smoothstep(2.0, 2.9, dd);
-                float hl = 1.0 - smoothstep(0.0, 1.8, length(pt - tp + float2(.8, .9)));
-                col = mix(col, float3(.045, .042, .040) + hl * float3(.28), tip);
+                col *= 1.0 - .26 * (1.0 - smoothstep(r * .4, r * 2.6 + 3.0, length(pt - tp - float2(3.0, 4.0))));
+                float tip = 1.0 - smoothstep(r * .72, r, dd);
+                float hl = 1.0 - smoothstep(0.0, r * .6, length(pt - tp + float2(.3 * r, .3 * r)));
+                col = mix(col, float3(.045, .042, .040) + hl * float3(.28), tip * (U.tool.x > .5 ? .35 : 1.0));
             }
         }
 

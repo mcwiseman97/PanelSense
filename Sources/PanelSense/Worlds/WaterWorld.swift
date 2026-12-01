@@ -366,6 +366,11 @@ final class WaterView: MetalSurfaceView {
         enc.endEncoding()
         finish(cb, drawable)
     }
+
+    func demo() {
+        let w = bounds.width, h = bounds.height
+        runGesture(duration: 0.9, down: true, path: { t in CGPoint(x: w * (0.5 + 0.12 * sin(t * 5)), y: h * (0.42 + 0.1 * t)) }, handler: { [weak self] e in self?.pointer(e) })
+    }
 }
 
 @MainActor
@@ -381,4 +386,5 @@ final class WaterWorld: World {
     func appear() { view?.appear() }
     func disappear() { view?.disappear() }
     func settingsChanged() -> Bool { view?.reloadOptions() ?? false }
+    func demo() { view?.demo() }
 }

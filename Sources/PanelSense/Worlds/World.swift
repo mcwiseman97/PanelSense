@@ -37,6 +37,8 @@ protocol World: AnyObject {
     /// Options changed in Settings.
     /// Options changed in Settings. Returns true when the world had to rebuild (so the preview can fade through it).
     func settingsChanged() -> Bool
+    /// A short scripted gesture the Settings preview plays after an option changes, so the effect is seen and heard.
+    func demo()
 }
 
 extension World {
@@ -45,4 +47,5 @@ extension World {
     var symbol: String { Self.id.symbol }
     func scroll(_ e: ScrollEvent) {}
     func settingsChanged() -> Bool { false }
+    func demo() {}
 }

@@ -33,7 +33,9 @@ final class EdgeTrigger {
         poll?.invalidate(); dwell?.invalidate()
     }
 
-    func panelDidHide() { needsExit = true }
+    /// Called when a retract begins. If the cursor is parked on the edge (Esc / hotkey), wait for it to leave before re-arming;
+    /// if it has already moved away, a quick return to the edge must still open the panel.
+    func panelWillHide() { needsExit = atEdge(NSEvent.mouseLocation) != nil }
 
     private func targetScreen(for p: CGPoint) -> NSScreen? {
         let s = Settings.shared

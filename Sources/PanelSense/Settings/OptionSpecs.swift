@@ -13,6 +13,8 @@ enum OptionControl {
     case swatches([Choice])
     case chips([Choice])
     case slider(detents: [Double], left: String, right: String)
+    /// An action button that bumps a token option the world watches.
+    case button(label: String, tokenKey: String)
 }
 
 struct OptionSpec: Identifiable {
@@ -31,7 +33,7 @@ enum WorldOptions {
         switch w {
         case .leaves: "A forest floor of individually veined leaves."
         case .water: "A shallow pool over a lit stream bed."
-        case .sand: "A garden of raked sand and quiet stones."
+        case .sand: "Rake, comb, draw, stamp and set pebbles in a quiet garden of sand."
         case .tide: "Dark water and plankton that glow where you stir them."
         case .harp: "Strings of light, tuned so any sweep is music."
         case .dots: "A lattice that swells and parts like a lens."
@@ -67,11 +69,18 @@ enum WorldOptions {
             OptionSpec(key: "dropSound", title: "Drop sound", control: .segmented([Choice(value: "glass", label: "Glass"), Choice(value: "soft", label: "Soft"), Choice(value: "off", label: "Off")]), defaultString: "glass", half: true),
             volume("Volume")]
         case .sand: return [
+            OptionSpec(key: "tool", title: "Tool", control: .swatches([
+                Choice(value: "rake", label: "Rake", swatch: "tool.rake"), Choice(value: "comb", label: "Fine comb", swatch: "tool.comb"),
+                Choice(value: "finger", label: "Finger", swatch: "tool.finger"), Choice(value: "smoother", label: "Smoother", swatch: "tool.smoother"),
+                Choice(value: "stamp", label: "Stamp", swatch: "tool.stamp"), Choice(value: "pebble", label: "Pebble", swatch: "tool.pebble")]), defaultString: "rake"),
             OptionSpec(key: "sand", title: "Sand", control: .swatches([
-                Choice(value: "white", label: "White", swatch: "sandc.white"), Choice(value: "dune", label: "Dune", swatch: "sandc.dune"),
-                Choice(value: "grey", label: "Grey", swatch: "sandc.grey")]), defaultString: "dune"),
-            OptionSpec(key: "tines", title: "Rake", control: .numeric([(3, "3 tines"), (5, "5 tines"), (7, "7 tines")]), defaultDouble: 5, half: true),
-            OptionSpec(key: "stones", title: "Stones", control: .segmented([Choice(value: "three", label: "Three"), Choice(value: "single", label: "One"), Choice(value: "none", label: "None")]), defaultString: "three", half: true),
+                Choice(value: "white", label: "White, fine", swatch: "sandc.white"), Choice(value: "dune", label: "Dune, warm", swatch: "sandc.dune"),
+                Choice(value: "grey", label: "Volcanic grey", swatch: "sandc.grey"), Choice(value: "black", label: "Obsidian", swatch: "sandc.black")]), defaultString: "dune"),
+            OptionSpec(key: "grain", title: "Grain", control: .slider(detents: [0.0, 0.4, 1.0], left: "Fine", right: "Coarse"), defaultDouble: 0.4),
+            OptionSpec(key: "tines", title: "Rake tines", control: .numeric([(3, "3"), (5, "5"), (7, "7")]), defaultDouble: 5, half: true),
+            OptionSpec(key: "stamp", title: "Stamp", control: .segmented([Choice(value: "shell", label: "Shell"), Choice(value: "leaf", label: "Leaf"), Choice(value: "ring", label: "Ring")]), defaultString: "shell", half: true),
+            OptionSpec(key: "stones", title: "Stones", control: .segmented([Choice(value: "three", label: "Classic three"), Choice(value: "single", label: "Single"), Choice(value: "none", label: "None")]), defaultString: "three"),
+            OptionSpec(key: "pebblesClear", title: "Placed pebbles", control: .button(label: "Clear all placed pebbles", tokenKey: "clearToken")),
             OptionSpec(key: "idle", title: "Smooth after idle", control: .segmented([Choice(value: "never", label: "Never"), Choice(value: "1min", label: "1 min"), Choice(value: "5min", label: "5 min")]), defaultString: "never"),
             volume("Volume")]
         case .tide: return [

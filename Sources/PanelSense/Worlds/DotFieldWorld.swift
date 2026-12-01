@@ -188,6 +188,15 @@ final class DotFieldView: MetalSurfaceView {
         bloom.composite(cb, to: drawable, time: time)
         finish(cb, drawable)
     }
+
+    func demo() {
+        let w = bounds.width, h = bounds.height
+        runGesture(duration: 0.9, down: false, path: { t in CGPoint(x: w * (0.3 + 0.4 * t), y: h * (0.4 + 0.1 * sin(t * 6))) }, handler: { [weak self] e in self?.pointer(e) })
+        DispatchQueue.main.asyncAfter(deadline: .now() + 1.0) { [weak self] in
+            guard let self else { return }
+            self.pointer(PointerEvent(location: CGPoint(x: w * 0.5, y: h * 0.5), velocity: .zero, pressure: 0.6, phase: .down, isDown: true, timestamp: ProcessInfo.processInfo.systemUptime))
+        }
+    }
 }
 
 @MainActor
@@ -199,4 +208,5 @@ final class DotFieldWorld: World {
     func appear() { view?.appear() }
     func disappear() { view?.disappear() }
     func settingsChanged() -> Bool { view?.reloadOptions() ?? false }
+    func demo() { view?.demo() }
 }

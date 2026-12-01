@@ -22,7 +22,7 @@ Push the cursor against the right edge of the screen, or press **⌃⌥Space**. 
 |---|---|
 | **Leaf Pile** | 150–310 procedurally veined maple, oak, birch and beech leaves with normal-mapped relief, translucency on lifted leaves and shadows that grow with lift. Sweeps push, lift, spin and flutter them. Granular rustle. |
 | **Still Water** | A wave simulation refracting a lit stream bed with caustics, a Fresnel sky reflection, a sun glint and chromatic dispersion at strong crests. Drag to ripple, click to drop a stone (Force Touch scales it). |
-| **Raked Sand** | A 2× height map with grain, berms, cavity darkening and a ray-marched self-shadow. A rake of 3, 5 or 7 tines that follows your hand and slides around stones. You feel every furrow it crosses. |
+| **Raked Sand** | A 2× height map with grain, berms, cavity darkening and a ray-marched self-shadow. Six tools, chosen from a compact glass picker beside Smooth: **Rake** (3, 5 or 7 tines), **Fine comb** (13 thin tines), **Finger** (one soft groove), **Smoother** (presses a band flat), **Stamp** (shell, leaf or ring) and **Pebble** (click to set a stone the tools flow around, click it again to lift it). Four sands (white, dune, volcanic grey, obsidian) and a grain control. Each tool has its own sound and haptic. |
 | **Night Tide** | Dark water, light shafts, bokeh and a field of plankton that glow where stirred and fade, with a glowing wake and sparse chimes. |
 | **Light Harp** | Strings of light, each a damped wave, plucked where you cross them, tuned to a scale so any sweep is musical. |
 | **Dot Field** | A lattice that swells and parts like a lens with spring physics. Click for a radial wave. |

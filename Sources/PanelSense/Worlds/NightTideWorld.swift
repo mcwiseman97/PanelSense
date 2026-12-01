@@ -237,6 +237,11 @@ final class NightTideView: MetalSurfaceView {
         bloom.composite(cb, to: drawable, time: time)
         finish(cb, drawable)
     }
+
+    func demo() {
+        let w = bounds.width, h = bounds.height
+        runGesture(duration: 1.0, down: false, path: { t in CGPoint(x: w * (0.15 + 0.7 * t), y: h * (0.62 - 0.3 * t + 0.06 * sin(t * 9))) }, handler: { [weak self] e in self?.pointer(e) })
+    }
 }
 
 @MainActor
@@ -248,4 +253,5 @@ final class NightTideWorld: World {
     func appear() { view?.appear() }
     func disappear() { view?.disappear() }
     func settingsChanged() -> Bool { view?.reloadOptions() ?? false }
+    func demo() { view?.demo() }
 }

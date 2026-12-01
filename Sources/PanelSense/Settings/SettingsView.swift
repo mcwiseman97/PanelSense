@@ -304,6 +304,16 @@ struct OptionGroup: View {
             case .chips(let c): ChoiceChips(choices: c, selection: sBinding())
             case .slider(let detents, let l, let r):
                 SlimSlider(value: dBinding(), detents: detents, left: l, right: r, label: spec.title).frame(maxWidth: 360)
+            case .button(let label, let token):
+                Button {
+                    settings.set(world, token, Date().timeIntervalSince1970)
+                    Haptics.shared.playUI(.levelChange)
+                } label: {
+                    Text(label).font(.system(size: 13)).padding(.horizontal, 14).frame(height: 28)
+                        .background(Capsule().fill(Color.primary.opacity(0.07)))
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel(label)
             }
         }
     }

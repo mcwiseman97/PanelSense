@@ -51,6 +51,7 @@ final class PanelModel: ObservableObject {
                 guard let self, self.isVisible else { return }
                 let rebuilt = self.currentWorld.settingsChanged()
                 if rebuilt && self.isPreview { self.container?.dip() }
+                if self.isPreview { self.scheduleDemo() }
             }
         }.store(in: &bag)
     }
@@ -96,6 +97,14 @@ final class PanelModel: ObservableObject {
     }
 
     private var framesAtShow = 0
+    private var demoWork: DispatchWorkItem?
+    /// After an option changes in Settings, play a short gesture in the preview so the change is seen and heard.
+    func scheduleDemo() {
+        demoWork?.cancel()
+        let w = DispatchWorkItem { [weak self] in guard let self, self.isVisible else { return }; self.currentWorld.demo() }
+        demoWork = w
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.65, execute: w)
+    }
 
     func panelWillShow() {
         isVisible = true

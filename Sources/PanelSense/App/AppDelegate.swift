@@ -8,6 +8,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private var bag = Set<AnyCancellable>()
 
     func applicationDidFinishLaunching(_ notification: Notification) {
+        _ = AudioEngine.shared      // create the audio engine and its synth before any world touches Synth.shared
         panel.onOpenSettings = { SettingsWindowController.shared.show() }
         panel.start()
         updateStatusItem()
@@ -35,7 +36,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         case "show": panel.show(on: nil)
         case "hide": panel.hide()
         case "settings": SettingsWindowController.shared.show()
-        case "state": try? panel.model.debugDump().write(toFile: "/tmp/ps_state.txt", atomically: true, encoding: .utf8)
+        case "state": try? (panel.model.debugDump() + "\ncontroller=\(panel.state) mouse=\(NSEvent.mouseLocation) buttons=\(NSEvent.pressedMouseButtons)").write(toFile: "/tmp/ps_state.txt", atomically: true, encoding: .utf8)
         case "thumbs": RenderService.shared.loadThumbnails()
         case "peak":
             let sy = Synth.shared
@@ -43,6 +44,31 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             sy.peak = 0
             try? txt.write(toFile: "/tmp/ps_peak.txt", atomically: true, encoding: .utf8)
         default:
+            // opt:<world>:<key>:<value> sets an option exactly as the Settings UI does (used by the audit script)
+            // gen:<name>:<value> sets a General setting (audit script)
+            if cmd.hasPrefix("gen:") {
+                let p = cmd.split(separator: ":").map(String.init)
+                if p.count == 3 {
+                    let st = Settings.shared
+                    switch p[1] {
+                    case "edge": st.edge = EdgeSide(rawValue: p[2]) ?? .right
+                    case "delay": st.pushDelay = Double(p[2]) ?? 0.12
+                    case "haptics": st.haptics = HapticsLevel(rawValue: p[2]) ?? .full
+                    case "volume": st.masterVolume = Double(p[2]) ?? 0.8
+                    case "fullscreen": st.noFullScreen = p[2] == "1"
+                    case "menubar": st.showMenuBar = p[2] == "1"
+                    default: break
+                    }
+                }
+                return
+            }
+            if cmd.hasPrefix("opt:") {
+                let p = cmd.split(separator: ":").map(String.init)
+                if p.count == 4, let w = WorldID(rawValue: p[1]) {
+                    if let d = Double(p[3]) { Settings.shared.set(w, p[2], d) } else { Settings.shared.set(w, p[2], p[3]) }
+                }
+                return
+            }
             if cmd.hasPrefix("world:"), let w = WorldID(rawValue: String(cmd.dropFirst(6))) { panel.model.select(w) }
         }
     }

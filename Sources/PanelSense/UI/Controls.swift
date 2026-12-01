@@ -182,7 +182,7 @@ struct SwatchChoice: View {
     let choices: [Choice]
     @Binding var selection: String
     var body: some View {
-        HStack(alignment: .top, spacing: 14) {
+        HStack(alignment: .top, spacing: choices.count > 5 ? 6 : 14) {
             ForEach(choices) { c in
                 let on = c.value == selection
                 Button { withAnimation(.spring(response: 0.3, dampingFraction: 0.82)) { selection = c.value }; Haptics.shared.playUI(.alignment) } label: {
@@ -198,7 +198,7 @@ struct SwatchChoice: View {
                             .font(.system(size: 11, weight: on ? .semibold : .regular))
                             .foregroundStyle(on ? Color.primary : Color.secondary)
                             .lineLimit(2).multilineTextAlignment(.center)
-                            .frame(width: 72)
+                            .frame(width: choices.count > 5 ? 62 : 72)
                     }
                 }
                 .buttonStyle(.plain)
@@ -230,7 +230,8 @@ struct SwatchArt: View {
                 if let img = render.swatch(key) ?? render.swatches[key] { Image(nsImage: img).resizable().scaledToFill() } else { Color.gray.opacity(0.2) }
             case "sandc":
                 let c: [Color] = name == "white" ? [Color(red: 0.95, green: 0.92, blue: 0.85), Color(red: 0.85, green: 0.81, blue: 0.72)]
-                    : name == "grey" ? [Color(red: 0.76, green: 0.75, blue: 0.72), Color(red: 0.58, green: 0.57, blue: 0.55)]
+                    : name == "grey" ? [Color(red: 0.62, green: 0.61, blue: 0.60), Color(red: 0.42, green: 0.41, blue: 0.40)]
+                    : name == "black" ? [Color(red: 0.20, green: 0.20, blue: 0.22), Color(red: 0.07, green: 0.07, blue: 0.08)]
                     : [Color(red: 0.90, green: 0.76, blue: 0.55), Color(red: 0.74, green: 0.57, blue: 0.37)]
                 ZStack {
                     LinearGradient(colors: c, startPoint: .topLeading, endPoint: .bottomTrailing)
@@ -242,6 +243,11 @@ struct SwatchArt: View {
                             ctx.stroke(p.offsetBy(dx: 0, dy: 1.3), with: .color(.white.opacity(0.35)), lineWidth: 0.8)
                         }
                     }
+                }
+            case "tool":
+                ZStack {
+                    LinearGradient(colors: [Color(red: 0.90, green: 0.76, blue: 0.55), Color(red: 0.74, green: 0.57, blue: 0.37)], startPoint: .topLeading, endPoint: .bottomTrailing)
+                    SandToolIcon(tool: name).foregroundStyle(Color(red: 0.25, green: 0.17, blue: 0.08)).frame(width: 28, height: 28)
                 }
             case "glow":
                 let col: Color = name == "violet" ? Color(red: 0.62, green: 0.36, blue: 1) : name == "green" ? Color(red: 0.25, green: 1, blue: 0.55) : Color(red: 0.2, green: 0.82, blue: 1)
@@ -355,5 +361,43 @@ struct HotkeyRecorder: View {
         .accessibilityLabel("Open panel shortcut")
         .accessibilityValue(HotkeyCapture.glyphs(settings.hotkeyModifiers) + settings.hotkeyLabel)
         .onDisappear { capture.stop() }
+    }
+}
+
+
+/// Small drawn icons for the sand tools (shared by Settings and the in-panel picker).
+struct SandToolIcon: View {
+    let tool: String
+    var body: some View {
+        Canvas { ctx, size in
+            let w = size.width, h = size.height
+            func line(_ x0: CGFloat, _ y0: CGFloat, _ x1: CGFloat, _ y1: CGFloat, _ lw: CGFloat) {
+                var p = Path(); p.move(to: CGPoint(x: x0 * w, y: y0 * h)); p.addLine(to: CGPoint(x: x1 * w, y: y1 * h))
+                ctx.stroke(p, with: .foreground, style: StrokeStyle(lineWidth: lw, lineCap: .round))
+            }
+            switch tool {
+            case "rake":
+                line(0.14, 0.22, 0.86, 0.22, 2.2)
+                for i in 0..<5 { let x = 0.16 + 0.17 * CGFloat(i); line(x, 0.22, x, 0.86, 1.6) }
+            case "comb":
+                line(0.12, 0.2, 0.88, 0.2, 1.8)
+                for i in 0..<9 { let x = 0.14 + 0.09 * CGFloat(i); line(x, 0.2, x, 0.82, 0.8) }
+            case "finger":
+                var p = Path(); p.move(to: CGPoint(x: 0.18 * w, y: 0.82 * h))
+                p.addCurve(to: CGPoint(x: 0.8 * w, y: 0.2 * h), control1: CGPoint(x: 0.3 * w, y: 0.3 * h), control2: CGPoint(x: 0.6 * w, y: 0.9 * h))
+                ctx.stroke(p, with: .foreground, style: StrokeStyle(lineWidth: 3.4, lineCap: .round))
+            case "smoother":
+                let r = CGRect(x: 0.12 * w, y: 0.40 * h, width: 0.76 * w, height: 0.2 * h)
+                ctx.fill(Path(roundedRect: r, cornerRadius: 2), with: .foreground)
+                line(0.2, 0.2, 0.2, 0.3, 1.4); line(0.5, 0.15, 0.5, 0.3, 1.4); line(0.8, 0.2, 0.8, 0.3, 1.4)
+                line(0.2, 0.7, 0.2, 0.8, 1.4); line(0.5, 0.7, 0.5, 0.85, 1.4); line(0.8, 0.7, 0.8, 0.8, 1.4)
+            case "stamp":
+                ctx.stroke(Path(ellipseIn: CGRect(x: 0.2 * w, y: 0.2 * h, width: 0.6 * w, height: 0.6 * h)), with: .foreground, lineWidth: 2.4)
+                ctx.stroke(Path(ellipseIn: CGRect(x: 0.36 * w, y: 0.36 * h, width: 0.28 * w, height: 0.28 * h)), with: .foreground, lineWidth: 1.4)
+            default:
+                ctx.fill(Path(ellipseIn: CGRect(x: 0.22 * w, y: 0.34 * h, width: 0.56 * w, height: 0.44 * h)), with: .foreground)
+                ctx.fill(Path(ellipseIn: CGRect(x: 0.34 * w, y: 0.40 * h, width: 0.16 * w, height: 0.1 * h)), with: .color(.white.opacity(0.4)))
+            }
+        }
     }
 }

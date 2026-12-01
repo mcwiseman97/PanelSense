@@ -438,6 +438,12 @@ final class LeafView: MetalSurfaceView {
         enc.endEncoding()
         finish(cb, drawable)
     }
+
+    func demo() {
+        let w = bounds.width, h = bounds.height
+        runGesture(duration: 1.0, down: false, path: { t in CGPoint(x: w * (0.12 + 0.76 * t), y: h * (0.32 + 0.22 * t + 0.07 * sin(t * 9))) }, handler: { [weak self] e in self?.pointer(e) })
+        if options.string("breeze", "gentle") == "gentle" { gustIn = 0 }
+    }
 }
 
 @MainActor
@@ -449,4 +455,5 @@ final class LeafWorld: World {
     func appear() { view?.appear() }
     func disappear() { view?.disappear() }
     func settingsChanged() -> Bool { view?.reloadOptions() ?? false }
+    func demo() { view?.demo() }
 }
