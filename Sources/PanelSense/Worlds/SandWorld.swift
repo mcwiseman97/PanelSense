@@ -90,14 +90,18 @@ final class SandField {
                 var hh = SandField.vnoise(px / 95, py / 95) * 2.2 + SandField.vnoise(px / 13, py / 13) * 0.35
                 hh += SandField.hash(Int32(x), Int32(y &+ 7919)) * 0.28
                 var m: UInt8 = 0
+                var userRing: Float = 0
                 for st in stones {
                     let d = st.dist(px, py)
                     if d < 1.16 { m = 1 }
-                    let ringReach: Float = st.user ? 2.2 : 1.9
-                    if st.user { if d > 1.0 && d < ringReach { let t = (d - 1.30) / 0.40; hh += 0.85 * expf(-t * t) } }
-                    else if d > 1.0 && d < ringReach { let t = (d - 1.35) / 0.22; hh += 1.1 * expf(-t * t) }
+                    if st.user {
+                        // a placed pebble's berm is an impression in the editable height, never in the pristine base
+                        if d > 1.0 && d < 2.2 { let t = (d - 1.30) / 0.40; userRing += 0.85 * expf(-t * t) }
+                    } else if d > 1.0 && d < 1.9 {
+                        let t = (d - 1.35) / 0.22; hh += 1.1 * expf(-t * t)
+                    }
                 }
-                hb[2 * k] = hh; hb[2 * k + 1] = hh; mask[k] = m
+                hb[2 * k] = hh + min(userRing, 1.0); hb[2 * k + 1] = hh; mask[k] = m
                 owner[k] = 0
             }
         }
@@ -128,6 +132,7 @@ final class SandView: MetalSurfaceView {
     private let options: WorldSettings
     private var generation = 0
     override var isReady: Bool { field?.ready == true && tex != nil }
+    override var debugState: String { super.debugState + " tool=\(tool) userStones=\(userStones.count) down=\(pointerDown)" }
 
     // dirty region (texels)
     private var dirty: (x0: Int, y0: Int, x1: Int, y1: Int)?
@@ -342,7 +347,10 @@ final class SandView: MetalSurfaceView {
                     if wgt > 0.35 { f.owner[k] = strokeID }
                 } else {
                     let wgt = sinf((d - rc) / (ro - rc) * .pi)
-                    f.hb[2 * k] += max(0, base + sp.berm - f.hb[2 * k]) * 0.24 * wgt
+                    let cur = f.hb[2 * k]
+                    // raise a low spot to the tool's own berm, and shave anything taller (old berms, impressions) back down to it
+                    let goal = min(max(cur, base - 0.3), base + sp.berm)
+                    f.hb[2 * k] += (goal - cur) * 0.5 * wgt + max(0, base + sp.berm - cur) * 0.24 * wgt
                 }
                 x0 = min(x0, ix); y0 = min(y0, iy); x1 = max(x1, ix); y1 = max(y1, iy)
             }
@@ -464,6 +472,13 @@ final class SandView: MetalSurfaceView {
         Haptics.shared.play(.levelChange)
     }
 
+    /// Height profile a pebble pushes into the base sand: a raised berm outside its outline and a seat under it.
+    private func pebbleProfile(_ d: Float) -> Float {
+        let berm: Float = d > 1.0 ? 0.85 * expf(-powf((d - 1.30) / 0.40, 2)) : 0
+        let settle: Float = d < 1.0 ? 0.5 * (1 - min(1, max(0, (d - 0.9) / 0.1))) : 0
+        return berm - settle
+    }
+
     /// Sets a pebble into the sand. Nothing is reset: the sand under the rock settles, marks near it are pushed
     /// outward and softened, and a smooth berm rises just outside its (irregular) silhouette. Only pixels within
     /// a radial falloff of the pebble are written, so there are no rectangular artifacts.
@@ -499,12 +514,12 @@ final class SandView: MetalSurfaceView {
                         let sx = px - vx / l * push, sy = py - vy / l * push
                         nd = st.dist(sx, sy) < 1.02 ? 0 : sampleDelta(sx, sy) * (1 - 0.35 * expf(-powf((d - 1.0) / 0.9, 2)))
                     }
-                    let base = f.hb[2 * k + 1]
-                    let berm: Float = d > 1.0 ? 0.85 * expf(-powf((d - 1.30) / 0.40, 2)) : 0
-                    let settle: Float = d < 1.0 ? 0.5 * (1 - min(1, max(0, (d - 0.9) / 0.1))) : 0   // crisp-edged seat
-                    let nb = base + berm - settle
-                    f.hb[2 * k + 1] = nb
-                    f.hb[2 * k] = nb + nd
+                    // Everything below is written to the editable height only. The base stays pristine sand.
+                    let profile = pebbleProfile(d)
+                    var nh: Float
+                    if d < 1.0 { nh = max(nd + profile, -0.55) }                  // the seat can never dig deeper than one seat
+                    else { nh = nd >= 1.0 ? nd : min(nd + profile, 1.0) }          // nor can the berm stack up on repeats
+                    f.hb[2 * k] = f.hb[2 * k + 1] + nh
                 }
                 var m: UInt8 = 0
                 for o in all where o.dist(px, py) < 1.16 { m = 1; break }
@@ -515,10 +530,11 @@ final class SandView: MetalSurfaceView {
         markDirty(x0, y0, x1, y1)
     }
 
-    /// Lifting a pebble only updates what blocks the tools. The seat and the berm stay, like a real impression.
+    /// Lifting a pebble only stops it blocking the tools. Its seat and berm stay in the editable height, exactly like
+    /// a stamp, so raking, combing, the smoother, Smooth and Smooth-after-idle all clear them like any other mark.
     private func liftPebble(_ st: SandStone, _ f: SandField) {
         let s = f.scale
-        let pr = max(st.rx, st.ry) * 1.3 + 3
+        let pr = 2.4 * max(st.rx, st.ry) + 3
         let x0 = max(0, Int((st.cx - pr) * s)), x1 = min(f.w - 1, Int((st.cx + pr) * s))
         let y0 = max(0, Int((st.cy - pr) * s)), y1 = min(f.h - 1, Int((st.cy + pr) * s))
         guard x1 >= x0, y1 >= y0 else { return }
