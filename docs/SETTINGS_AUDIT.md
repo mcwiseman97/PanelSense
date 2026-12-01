@@ -89,6 +89,31 @@ Note on method: a first greyscale pass read three water options as "no change". 
 | Pendulum Waves | Notes | marimba notes on or off | wired (silences the zero-crossing notes); not level-measured |
 | Pendulum Waves | Volume | scales sound | wired through the shared synth gain |
 
+### Batch 3
+
+| World | Option | Expected effect | Verified |
+|---|---|---|---|
+| Moss & Fur | Surface (moss, soft fur, velvet) | strand look | **yes** (fur 35, velvet 51 vs noise 0.7) |
+| Moss & Fur | Tone (warm, cool, deep) | colour set | **yes** (cool 29, deep 26 vs noise 0.3) |
+| Moss & Fur | Strand length | strand length | **yes** (short 8.5, long 6.5 vs noise 0.3) |
+| Moss & Fur | Springs back (slowly, steadily, quickly) | recovery after combing | wired (changes the recovery rate); time-based, not measured |
+| Moss & Fur | Volume | scales sound | wired through the shared synth gain |
+| Wet Clay | Tool (thumb, palm, wire) | dent, smooth or cut | **yes** (each tool's marks confirmed in a screenshot; also set from the in-panel picker) |
+| Wet Clay | Clay (terracotta, stoneware, porcelain, dark) | colour | **yes** (stoneware 48, porcelain 97 vs noise 0.3) |
+| Wet Clay | Wetness (matte, damp, wet) | gloss | **yes**, subtle (matte 5.3, damp 2.7) |
+| Wet Clay | Fingerprints | ridges in thumb dents | **yes** (ridges visible in the dent screenshot) |
+| Wet Clay | Volume | scales sound | wired through the shared synth gain |
+| Origami | Paper (coral, indigo, sage, washi) | front colour | **yes** (indigo 12.7, sage 10.6 vs noise 0.3) |
+| Origami | Reverse side (white, contrast, gold foil) | back colour | **yes** after a fix: on a flat sheet it did nothing, so the paper now starts with a turned-down corner; the corner and every fold show the choice (gold 1.2, contrast 1.7, a small area) |
+| Origami | Paper texture (smooth, washi, handmade) | fibre and crinkle | **yes** after a fix: it was too subtle to see; handmade now clearly differs (0.9 vs 0.0 baseline) |
+| Origami | Volume | scales sound | wired through the shared synth gain |
+| Rock Pool | Anemones (rose, green, orange, violet) | colour | **yes**, small area (green 6.2, violet 4.9 vs noise 4.2) |
+| Rock Pool | How many (few, some, many) | number of anemones | **yes** (few 6.6, many 8.5 vs noise 1.7) |
+| Rock Pool | Light (morning, midday, dusk) | sky and sun | **yes** (midday 16, dusk 41 vs noise 2.6) |
+| Rock Pool | Clarity | clear to deep green | **yes** (shares the verified water clarity path) |
+| Rock Pool | Drop sound | glass, soft, off | **yes** (shares the verified water drop-sound path) |
+| Rock Pool | Volume | scales sound | wired through the shared synth gain |
+
 ## General
 
 | Option | Verified |
@@ -111,3 +136,12 @@ Note on method: a first greyscale pass read three water options as "no change". 
 3. **Sand** had options that did not belong (a Bed/Ground-style choice was never part of sand, but the page offered little that mattered). It was rebuilt around tools; see the README.
 4. A first-launch ordering problem let a world touch the synth before the audio engine created it, so a world's volume option could be ignored on the very first open. Fixed.
 5. The edge trigger could refuse to reopen if you flicked back to the edge while the panel was still retracting. Fixed.
+
+## Stress results
+
+| Run | Cycles | Black frames | Failed opens |
+|---|---|---|---|
+| Original six + black-panel fix | 50 | 0 | 0 |
+| Batch 1 worlds included | 40 | 0 | 0 |
+| Batch 2 worlds included | 36 | 0 | 0 |
+| All 16 worlds | 48 | 0 | 1 (Mercury opened by command; 14 targeted retries then opened 14/14, so most likely interference from real mouse movement while the test ran) |

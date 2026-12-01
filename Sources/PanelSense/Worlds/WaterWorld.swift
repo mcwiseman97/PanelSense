@@ -77,12 +77,12 @@ final class WaveSim {
 }
 
 @MainActor
-final class WaterView: MetalSurfaceView {
-    private let core = MetalCore.shared
+class WaterView: MetalSurfaceView {
+    let core = MetalCore.shared
     private var lib: MTLLibrary
     private var waterPSO: MTLRenderPipelineState
     private var bedPSO: MTLRenderPipelineState
-    private var sim: WaveSim?
+    var sim: WaveSim?
     private var hTex: MTLTexture?
     private var bedTex: MTLTexture?
     private var uniforms = WaterUniforms()
@@ -110,10 +110,23 @@ final class WaterView: MetalSurfaceView {
     private var needsUpload = true
     private var bedSoundPhase: Float = 0
     private var ripple: Float = 0
-    private let options: WorldSettings
+    let options: WorldSettings
+    /// A layer drawn over the bed under the water (used by subclasses, e.g. the rock pool's anemones).
+    var dynTex: MTLTexture?
+    private lazy var emptyDyn: MTLTexture = {
+        let d = MTLTextureDescriptor.texture2DDescriptor(pixelFormat: .rgba8Unorm_srgb, width: 1, height: 1, mipmapped: false)
+        let t = MetalCore.shared.device.makeTexture(descriptor: d)!
+        var z: [UInt8] = [0, 0, 0, 0]; t.replace(region: MTLRegionMake2D(0, 0, 1, 1), mipmapLevel: 0, withBytes: &z, bytesPerRow: 4)
+        return t
+    }()
+    /// Subclasses may force a bed type (index into the bed shader).
+    var bedOverride: Int? { nil }
+    var defaultClarity: Double { 0.45 }
+    /// Called every frame before the water is drawn.
+    func prepareFrame(_ cb: MTLCommandBuffer, dt: Double) {}
     private var reduceMotion: Bool { NSWorkspace.shared.accessibilityDisplayShouldReduceMotion }
 
-    init(settings: WorldSettings) {
+    required init(settings: WorldSettings) {
         options = settings
         lib = core.library("water", source: WaterShaders.source)
         waterPSO = core.pipeline(lib, vertex: "fsVertex", fragment: "waterFrag")
@@ -128,11 +141,11 @@ final class WaterView: MetalSurfaceView {
     @discardableResult
     func reloadOptions() -> Bool {
         let o = options
-        let newBed = ["pebbles": 0, "sand": 1, "slate": 2][o.string("bed", "pebbles")] ?? 0
+        let newBed = bedOverride ?? (["pebbles": 0, "sand": 1, "slate": 2][o.string("bed", "pebbles")] ?? 0)
         lightPreset = ["morning": 0, "midday": 1, "dusk": 2][o.string("light", "morning")] ?? 0
         dropMode = ["off": 0, "rare": 1, "often": 2][o.string("drops", "rare")] ?? 1
         dropSound = ["glass": 0, "soft": 1, "off": 2][o.string("dropSound", "glass")] ?? 0
-        clarity = Float(o.double("clarity", 0.45))
+        clarity = Float(o.double("clarity", defaultClarity))
         volume = Float(o.double("volume", 1))
         Synth.shared.worldGain = volume
         var rebuilt = false
@@ -311,6 +324,7 @@ final class WaterView: MetalSurfaceView {
     override func render(dt: Double, drawable: CAMetalDrawable) {
         guard let sim, let hTex, let bedTex, let cb = core.queue.makeCommandBuffer() else { return }
         time += Float(dt)
+        prepareFrame(cb, dt: dt)
 
         // ambient drops
         if dropMode > 0 {
@@ -362,6 +376,7 @@ final class WaterView: MetalSurfaceView {
         enc.setFragmentBytes(&uniforms, length: MemoryLayout<WaterUniforms>.size, index: 0)
         enc.setFragmentTexture(hTex, index: 0)
         enc.setFragmentTexture(bedTex, index: 1)
+        enc.setFragmentTexture(dynTex ?? emptyDyn, index: 2)
         enc.drawPrimitives(type: .triangle, vertexStart: 0, vertexCount: 3)
         enc.endEncoding()
         finish(cb, drawable)

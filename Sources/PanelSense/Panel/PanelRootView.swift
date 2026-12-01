@@ -8,6 +8,7 @@ struct PanelRootView: View {
 
     private var hint: String {
         if model.current == .sand { return (SandTool(rawValue: settings.string(.sand, "tool", default: "rake")) ?? .rake).hint }
+        if model.current == .clay { return (ClayTool(rawValue: settings.string(.clay, "tool", default: "thumb")) ?? .thumb).hint }
         return model.current.hint
     }
 
@@ -42,6 +43,7 @@ struct PanelRootView: View {
                     Spacer(minLength: 0)
                     VStack(alignment: .trailing, spacing: 10) {
                         SoundButton(on: settings.soundOn) { settings.soundOn.toggle(); AudioEngine.shared.refreshLevel() }
+                        if model.current == .clay { ClayToolPicker(settings: settings, onChange: { model.flashChrome() }) }
                         if model.current == .sand {
                             SandToolPicker(settings: settings, onChange: { model.flashChrome() })
                             Button { (model.world(.sand) as? SandWorld)?.smooth() } label: {
@@ -190,5 +192,40 @@ struct SandToolPicker: View {
         .overlay(Capsule().strokeBorder(.white.opacity(contrast == .increased ? 0.7 : 0.22), lineWidth: contrast == .increased ? 1 : 0.5))
         .accessibilityElement(children: .contain)
         .accessibilityLabel("Sand tools")
+    }
+}
+
+
+/// Compact glass tool picker for Wet Clay.
+struct ClayToolPicker: View {
+    @ObservedObject var settings: Settings
+    var onChange: () -> Void
+    @Environment(\.colorSchemeContrast) private var contrast
+    @Namespace private var ns
+    private var current: ClayTool { ClayTool(rawValue: settings.string(.clay, "tool", default: "thumb")) ?? .thumb }
+    var body: some View {
+        HStack(spacing: 1) {
+            ForEach(ClayTool.allCases) { t in
+                let on = t == current
+                Button {
+                    withAnimation(.spring(response: 0.3, dampingFraction: 0.82)) { settings.set(.clay, "tool", t.rawValue) }
+                    Haptics.shared.playUI(.alignment); onChange()
+                } label: {
+                    Image(systemName: t.symbol).font(.system(size: 12, weight: .medium))
+                        .foregroundStyle(.white.opacity(on ? 1 : 0.62))
+                        .frame(width: 34, height: 28)
+                        .background { if on { Capsule().fill(.white.opacity(0.24)).matchedGeometryEffect(id: "sel", in: ns) } }
+                        .contentShape(Capsule())
+                }
+                .buttonStyle(PressStyle())
+                .accessibilityLabel(t.title)
+                .accessibilityAddTraits(on ? .isSelected : [])
+            }
+        }
+        .padding(3)
+        .background(Glass().clipShape(Capsule()))
+        .overlay(Capsule().strokeBorder(.white.opacity(contrast == .increased ? 0.7 : 0.22), lineWidth: contrast == .increased ? 1 : 0.5))
+        .accessibilityElement(children: .contain)
+        .accessibilityLabel("Clay tools")
     }
 }

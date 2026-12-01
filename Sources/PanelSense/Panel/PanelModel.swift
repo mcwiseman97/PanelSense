@@ -18,6 +18,10 @@ enum WorldRegistry {
         case .smoke: return ViewWorld<SmokeView>(.smoke)
         case .mercury: return ViewWorld<MercuryView>(.mercury)
         case .pendulum: return ViewWorld<PendulumView>(.pendulum)
+        case .moss: return ViewWorld<MossFurView>(.moss)
+        case .clay: return ViewWorld<ClayView>(.clay)
+        case .origami: return ViewWorld<OrigamiView>(.origami)
+        case .rockpool: return ViewWorld<RockPoolView>(.rockpool)
         default: return WaterWorld()      // replaced world by world
         }
     }

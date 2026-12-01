@@ -43,6 +43,10 @@ enum WorldOptions {
         case .smoke: "Wisps of smoke that curl away from your cursor."
         case .mercury: "Liquid metal beads that merge and split."
         case .pendulum: "A row of pendulums drifting in and out of step."
+        case .moss: "A dense, soft surface. Stroke it and the strands comb and spring back."
+        case .clay: "A lump of wet clay. Press, smooth and cut it."
+        case .origami: "A sheet of paper. Fold it, and unfold it."
+        case .rockpool: "A tide pool. Touch the anemones, drag to ripple."
         default: ""
         }
     }
@@ -168,6 +172,40 @@ enum WorldOptions {
             OptionSpec(key: "period", title: "Realign every", control: .segmented([Choice(value: "fast", label: "30 s"), Choice(value: "classic", label: "60 s"), Choice(value: "slow", label: "2 min")]), defaultString: "classic", half: true),
             OptionSpec(key: "trails", title: "Trails", control: .segmented([Choice(value: "on", label: "On"), Choice(value: "off", label: "Off")]), defaultString: "on", half: true),
             OptionSpec(key: "notes", title: "Notes", control: .segmented([Choice(value: "on", label: "On"), Choice(value: "off", label: "Off")]), defaultString: "on", half: true),
+            volume("Volume")]
+        case .moss: return [
+            OptionSpec(key: "surface", title: "Surface", control: .swatches([
+                Choice(value: "moss", label: "Moss", swatch: "grad.3d6a1c-b7d86a.leaf.fill"), Choice(value: "fur", label: "Soft fur", swatch: "grad.9a6a34-f4d89a.pawprint.fill"),
+                Choice(value: "velvet", label: "Velvet", swatch: "grad.7a1220-ef5a66.circle.fill")]), defaultString: "moss"),
+            OptionSpec(key: "tone", title: "Tone", control: .segmented([Choice(value: "warm", label: "Warm"), Choice(value: "cool", label: "Cool"), Choice(value: "deep", label: "Deep")]), defaultString: "warm"),
+            OptionSpec(key: "length", title: "Strand length", control: .segmented([Choice(value: "short", label: "Short"), Choice(value: "medium", label: "Medium"), Choice(value: "long", label: "Long")]), defaultString: "medium", half: true),
+            OptionSpec(key: "spring", title: "Springs back", control: .segmented([Choice(value: "slow", label: "Slowly"), Choice(value: "medium", label: "Steadily"), Choice(value: "quick", label: "Quickly")]), defaultString: "slow", half: true),
+            volume("Volume")]
+        case .clay: return [
+            OptionSpec(key: "tool", title: "Tool", control: .swatches([
+                Choice(value: "thumb", label: "Thumb", swatch: "grad.b86a44-7a3a22.hand.point.up.left.fill"), Choice(value: "palm", label: "Palm", swatch: "grad.b86a44-7a3a22.hand.raised.fill"),
+                Choice(value: "wire", label: "Wire", swatch: "grad.b86a44-7a3a22.scissors")]), defaultString: "thumb"),
+            OptionSpec(key: "clay", title: "Clay", control: .swatches([
+                Choice(value: "terracotta", label: "Terracotta", swatch: "grad.d98a62-9e4a2c"), Choice(value: "stoneware", label: "Stoneware", swatch: "grad.b4b4b8-6e6e74"),
+                Choice(value: "porcelain", label: "Porcelain", swatch: "grad.f6f0e6-cfc6b6"), Choice(value: "dark", label: "Dark clay", swatch: "grad.5a382c-2a1a14")]), defaultString: "terracotta"),
+            OptionSpec(key: "wetness", title: "Wetness", control: .segmented([Choice(value: "matte", label: "Matte"), Choice(value: "damp", label: "Damp"), Choice(value: "glossy", label: "Wet")]), defaultString: "glossy", half: true),
+            OptionSpec(key: "prints", title: "Fingerprints", control: .segmented([Choice(value: "on", label: "On"), Choice(value: "off", label: "Off")]), defaultString: "on", half: true),
+            volume("Volume")]
+        case .origami: return [
+            OptionSpec(key: "paper", title: "Paper", control: .swatches([
+                Choice(value: "coral", label: "Coral", swatch: "grad.f0624f-d4433a"), Choice(value: "indigo", label: "Indigo", swatch: "grad.3d57a8-23366f"),
+                Choice(value: "sage", label: "Sage", swatch: "grad.9fbf9f-6f8f6f"), Choice(value: "washi", label: "Washi", swatch: "grad.f4ebd8-d8c9a8")]), defaultString: "coral"),
+            OptionSpec(key: "reverse", title: "Reverse side", control: .segmented([Choice(value: "white", label: "White"), Choice(value: "contrast", label: "Contrast"), Choice(value: "gold", label: "Gold foil")]), defaultString: "white"),
+            OptionSpec(key: "texture", title: "Paper texture", control: .segmented([Choice(value: "smooth", label: "Smooth"), Choice(value: "washi", label: "Washi"), Choice(value: "handmade", label: "Handmade")]), defaultString: "washi"),
+            volume("Volume")]
+        case .rockpool: return [
+            OptionSpec(key: "tint", title: "Anemones", control: .swatches([
+                Choice(value: "pink", label: "Rose", swatch: "grad.f5a3c0-c93a6c"), Choice(value: "green", label: "Green", swatch: "grad.bff2a0-1f8a4a"),
+                Choice(value: "orange", label: "Orange", swatch: "grad.ffe08a-e5601a"), Choice(value: "violet", label: "Violet", swatch: "grad.e0c8ff-7240c0")]), defaultString: "pink"),
+            OptionSpec(key: "anemones", title: "How many", control: .segmented([Choice(value: "few", label: "Few"), Choice(value: "some", label: "Some"), Choice(value: "many", label: "Many")]), defaultString: "some", half: true),
+            OptionSpec(key: "light", title: "Light", control: .segmented([Choice(value: "morning", label: "Morning"), Choice(value: "midday", label: "Midday"), Choice(value: "dusk", label: "Dusk")]), defaultString: "morning", half: true),
+            OptionSpec(key: "clarity", title: "Clarity", control: .slider(detents: [0.0, 0.2, 1.0], left: "Clear", right: "Deep green"), defaultDouble: 0.2),
+            OptionSpec(key: "dropSound", title: "Drop sound", control: .segmented([Choice(value: "glass", label: "Glass"), Choice(value: "soft", label: "Soft"), Choice(value: "off", label: "Off")]), defaultString: "glass"),
             volume("Volume")]
         default: return [volume("Volume")]
         }
