@@ -5,7 +5,11 @@ import Combine
 @MainActor
 enum WorldRegistry {
     static func make(_ id: WorldID) -> any World {
-        PlaceholderWorld(id)
+        switch id {
+        case .water: return WaterWorld()
+        case .sand: return SandWorld()
+        default: return PlaceholderWorld(id)
+        }
     }
 }
 
@@ -59,7 +63,7 @@ final class PanelModel: ObservableObject {
         if isVisible { currentWorld.disappear() }
         current = id
         settings.lastWorld = id
-        if isVisible { currentWorld.appear() }
+        if isVisible { _ = view(for: id); currentWorld.appear() }
         flashChrome()
     }
 
@@ -75,6 +79,7 @@ final class PanelModel: ObservableObject {
 
     func panelWillShow() {
         isVisible = true
+        _ = view(for: current)
         currentWorld.appear()
         flashChrome()
     }

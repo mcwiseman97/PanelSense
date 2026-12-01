@@ -12,7 +12,7 @@ struct PanelRootView: View {
 
             // Legibility scrims
             VStack(spacing: 0) {
-                LinearGradient(colors: [.black.opacity(0.42), .clear], startPoint: .top, endPoint: .bottom).frame(height: 100)
+                LinearGradient(colors: [.black.opacity(0.55), .black.opacity(0.18), .clear], startPoint: .top, endPoint: .bottom).frame(height: 120)
                 Spacer()
                 LinearGradient(colors: [.clear, .black.opacity(0.5)], startPoint: .top, endPoint: .bottom).frame(height: 120)
             }
@@ -35,7 +35,22 @@ struct PanelRootView: View {
                     .id(model.current)
                     .transition(.opacity)
                     Spacer(minLength: 0)
-                    SoundButton(on: settings.soundOn) { settings.soundOn.toggle(); AudioEngine.shared.refreshLevel() }
+                    VStack(alignment: .trailing, spacing: 10) {
+                        SoundButton(on: settings.soundOn) { settings.soundOn.toggle(); AudioEngine.shared.refreshLevel() }
+                        if model.current == .sand {
+                            Button { (model.world(.sand) as? SandWorld)?.smooth() } label: {
+                                Text("Smooth")
+                                    .font(.system(size: 13, weight: .medium))
+                                    .foregroundStyle(.white.opacity(0.95))
+                                    .padding(.horizontal, 14).frame(height: 28)
+                                    .background(Glass().clipShape(Capsule()))
+                                    .overlay(Capsule().strokeBorder(.white.opacity(0.22), lineWidth: 0.5))
+                            }
+                            .buttonStyle(PressStyle())
+                            .accessibilityLabel("Smooth the sand")
+                            .transition(.opacity.combined(with: .scale(scale: 0.9)))
+                        }
+                    }
                 }
                 .padding(.horizontal, 20)
                 .padding(.top, 18)

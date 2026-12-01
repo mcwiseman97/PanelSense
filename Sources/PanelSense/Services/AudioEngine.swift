@@ -27,7 +27,12 @@ final class AudioEngine {
         let lim = AVAudioUnitEffect(audioComponentDescription: desc)
         engine.attach(lim)
         limiter = lim
-        let fmt = engine.outputNode.inputFormat(forBus: 0)
+        var fmt = engine.outputNode.inputFormat(forBus: 0)
+        if fmt.sampleRate == 0 || fmt.channelCount == 0 { fmt = AVAudioFormat(standardFormatWithSampleRate: 48000, channels: 2)! }
+        let synth = Synth(sampleRate: fmt.sampleRate)
+        Synth._shared = synth
+        engine.attach(synth.sourceNode)
+        engine.connect(synth.sourceNode, to: worldBus, format: AVAudioFormat(standardFormatWithSampleRate: fmt.sampleRate, channels: 2))
         engine.connect(worldBus, to: lim, format: fmt)
         engine.connect(lim, to: master, format: fmt)
         engine.connect(master, to: engine.mainMixerNode, format: fmt)

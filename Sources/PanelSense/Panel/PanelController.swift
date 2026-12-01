@@ -41,6 +41,9 @@ final class PanelController {
         if let g = NSEvent.addGlobalMonitorForEvents(matching: .keyDown, handler: escape) { keyMonitors.append(g) }
         if let l = NSEvent.addLocalMonitorForEvents(matching: .keyDown, handler: { e in escape(e); return e }) { keyMonitors.append(l) }
 
+        if let m = NSEvent.addGlobalMonitorForEvents(matching: [.mouseMoved, .leftMouseDragged], handler: { [weak self] _ in
+            MainActor.assumeIsolated { if self?.isShown == true { self?.updateClickThrough() } }
+        }) { keyMonitors.append(m) }
         HotKey.shared.onPress = { [weak self] in self?.toggle() }
         HotKey.shared.register(code: settings.hotkeyCode, modifiers: settings.hotkeyModifiers)
     }
@@ -133,6 +136,8 @@ final class PanelController {
             container.shadowView.layer?.add(sh, forKey: "shadowIn")
         }
         CATransaction.commit()
+        window.ignoresMouseEvents = true
+        updateClickThrough()
         startWatching()
     }
 
@@ -207,6 +212,16 @@ final class PanelController {
             MainActor.assumeIsolated { self?.tick() }
         }
     }
+    /// The transparent shadow padding must never block the app underneath: only the rounded surface takes mouse events.
+    func updateClickThrough(_ p: CGPoint = NSEvent.mouseLocation) {
+        guard let window, let container else { return }
+        let surface = container.surfaceRect.offsetBy(dx: window.frame.minX, dy: window.frame.minY)
+        let r = PanelRootContainer.radius
+        let inside = surface.contains(p) && RoundedShape.contains(p, in: surface, radius: r)
+        let want = !inside
+        if window.ignoresMouseEvents != want { window.ignoresMouseEvents = want }
+    }
+
     private func stopWatching() { watch?.invalidate(); watch = nil; outsideSince = nil }
 
     private func tick() {
@@ -216,8 +231,17 @@ final class PanelController {
         let near = surface.insetBy(dx: -60, dy: -60)
         let now = ProcessInfo.processInfo.systemUptime
         Haptics.shared.pointerInPanel = surface.contains(p)
+        updateClickThrough(p)
         if near.contains(p) || NSEvent.pressedMouseButtons != 0 { outsideSince = nil; return }
         if outsideSince == nil { outsideSince = now }
         if now - (outsideSince ?? now) >= 0.45 { hide() }
+    }
+}
+
+enum RoundedShape {
+    static func contains(_ p: CGPoint, in r: CGRect, radius: CGFloat) -> Bool {
+        let cx = min(max(p.x, r.minX + radius), r.maxX - radius)
+        let cy = min(max(p.y, r.minY + radius), r.maxY - radius)
+        return hypot(p.x - cx, p.y - cy) <= radius
     }
 }

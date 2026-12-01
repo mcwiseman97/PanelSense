@@ -32,6 +32,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         case "show": panel.show(on: nil)
         case "hide": panel.hide()
         case "settings": SettingsWindowController.shared.show()
+        case "peak":
+            let sy = Synth.shared
+            let txt = "peak=\(sy.peak) blocks=\(sy.blocks) engineRunning=\(AudioEngine.shared.running)\n"
+            sy.peak = 0
+            try? txt.write(toFile: "/tmp/ps_peak.txt", atomically: true, encoding: .utf8)
         default:
             if cmd.hasPrefix("world:"), let w = WorldID(rawValue: String(cmd.dropFirst(6))) { panel.model.select(w) }
         }

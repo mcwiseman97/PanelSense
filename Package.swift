@@ -8,6 +8,7 @@ let package = Package(
         .executableTarget(
             name: "PanelSense",
             path: "Sources/PanelSense",
+            swiftSettings: [.unsafeFlags(["-Ounchecked"])],
             linkerSettings: [
                 .linkedFramework("Carbon"),
                 .linkedFramework("ServiceManagement"),
