@@ -1,0 +1,109 @@
+import SwiftUI
+
+struct PanelRootView: View {
+    @ObservedObject var model: PanelModel
+    @ObservedObject var settings: Settings
+    @Namespace private var ns
+    var onOpenSettings: () -> Void = {}
+
+    var body: some View {
+        ZStack {
+            WorldContainer(model: model)
+
+            // Legibility scrims
+            VStack(spacing: 0) {
+                LinearGradient(colors: [.black.opacity(0.42), .clear], startPoint: .top, endPoint: .bottom).frame(height: 100)
+                Spacer()
+                LinearGradient(colors: [.clear, .black.opacity(0.5)], startPoint: .top, endPoint: .bottom).frame(height: 120)
+            }
+            .allowsHitTesting(false)
+
+            VStack(spacing: 0) {
+                HStack(alignment: .top, spacing: 12) {
+                    VStack(alignment: .leading, spacing: 3) {
+                        Text(model.current.title)
+                            .font(.system(size: 20, weight: .semibold, design: .default))
+                            .shadow(color: .black.opacity(0.45), radius: 5, y: 1)
+                        Text(model.current.hint)
+                            .font(.system(size: 13))
+                            .opacity(0.78)
+                            .shadow(color: .black.opacity(0.5), radius: 4, y: 1)
+                    }
+                    .foregroundStyle(.white)
+                    .opacity(model.chromeVisible ? 1 : 0)
+                    .allowsHitTesting(false)
+                    .id(model.current)
+                    .transition(.opacity)
+                    Spacer(minLength: 0)
+                    SoundButton(on: settings.soundOn) { settings.soundOn.toggle(); AudioEngine.shared.refreshLevel() }
+                }
+                .padding(.horizontal, 20)
+                .padding(.top, 18)
+                Spacer()
+                if model.switcherWorlds.count > 1 {
+                    Switcher(model: model, ns: ns)
+                        .padding(.bottom, 16)
+                }
+            }
+        }
+        .environment(\.colorScheme, .dark)
+        .ignoresSafeArea()
+    }
+}
+
+struct SoundButton: View {
+    var on: Bool
+    var action: () -> Void
+    var body: some View {
+        Button(action: action) {
+            Image(systemName: on ? "speaker.wave.2.fill" : "speaker.slash.fill")
+                .font(.system(size: 12, weight: .semibold))
+                .foregroundStyle(.white.opacity(on ? 0.95 : 0.6))
+                .frame(width: 30, height: 30)
+                .background(Glass().clipShape(Circle()))
+                .overlay(Circle().strokeBorder(.white.opacity(0.22), lineWidth: 0.5))
+                .contentTransition(.symbolEffect(.replace))
+        }
+        .buttonStyle(PressStyle())
+        .accessibilityLabel(on ? "Sound on" : "Sound off")
+        .accessibilityHint("Toggles sound for all worlds")
+    }
+}
+
+struct Switcher: View {
+    @ObservedObject var model: PanelModel
+    var ns: Namespace.ID
+    var body: some View {
+        HStack(spacing: 2) {
+            ForEach(model.switcherWorlds) { id in
+                let selected = id == model.current
+                Button {
+                    withAnimation(.spring(response: 0.38, dampingFraction: 0.82)) { model.select(id) }
+                } label: {
+                    Image(systemName: id.symbol)
+                        .font(.system(size: 16, weight: .medium))
+                        .foregroundStyle(.white.opacity(selected ? 1 : 0.66))
+                        .frame(width: 42, height: 36)
+                        .background {
+                            if selected {
+                                Capsule().fill(.white.opacity(0.24))
+                                    .overlay(Capsule().strokeBorder(.white.opacity(0.18), lineWidth: 0.5))
+                                    .matchedGeometryEffect(id: "sel", in: ns)
+                            }
+                        }
+                        .contentShape(Capsule())
+                }
+                .buttonStyle(PressStyle())
+                .accessibilityLabel(id.title)
+                .accessibilityAddTraits(selected ? .isSelected : [])
+            }
+        }
+        .padding(5)
+        .background(Glass().clipShape(Capsule()))
+        .overlay(Capsule().strokeBorder(.white.opacity(0.25), lineWidth: 0.5))
+        .overlay(Capsule().inset(by: 0.5).strokeBorder(.white.opacity(0.08), lineWidth: 0.5))
+        .shadow(color: .black.opacity(0.3), radius: 10, y: 5)
+        .accessibilityElement(children: .contain)
+        .accessibilityLabel("World switcher")
+    }
+}
