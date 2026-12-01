@@ -49,3 +49,32 @@ extension World {
     func settingsChanged() -> Bool { false }
     func demo() {}
 }
+
+
+/// A Metal view that implements one world. Lets a new world be a single view class plus one registry line.
+@MainActor
+protocol WorldView: MetalSurfaceView {
+    init(settings: WorldSettings)
+    func pointer(_ e: PointerEvent)
+    func appear()
+    func disappear()
+    @discardableResult func reloadOptions() -> Bool
+    func demo()
+}
+
+@MainActor
+final class ViewWorld<V: WorldView>: World {
+    static var id: WorldID { .leaves }          // unused: identity comes from `worldID`
+    let worldID: WorldID
+    private var view: V?
+    var title: String { worldID.title }
+    var hint: String { worldID.hint }
+    var symbol: String { worldID.symbol }
+    init(_ id: WorldID) { worldID = id }
+    func makeView(settings: WorldSettings) -> NSView { let v = V(settings: settings); view = v; return v }
+    func pointer(_ e: PointerEvent) { view?.noteInput(); view?.pointer(e) }
+    func appear() { view?.appear() }
+    func disappear() { view?.disappear() }
+    func settingsChanged() -> Bool { view?.reloadOptions() ?? false }
+    func demo() { view?.demo() }
+}

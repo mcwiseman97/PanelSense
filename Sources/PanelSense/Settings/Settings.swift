@@ -13,17 +13,22 @@ enum HapticsLevel: String, CaseIterable, Identifiable {
 }
 
 enum WorldID: String, CaseIterable, Identifiable, Codable {
+    // the original six
     case leaves, water, sand, tide, harp, dots
+    // added later (start disabled in the switcher, visible on the Settings shelf)
+    case candle, frost, snow, smoke, mercury, pendulum, moss, rockpool, clay, origami
     var id: String { rawValue }
+
+    /// Worlds enabled in the switcher on a fresh install.
+    static let defaultEnabled: [WorldID] = [.leaves, .water, .sand, .tide, .harp, .dots]
 
     var title: String {
         switch self {
-        case .leaves: "Leaf Pile"
-        case .water: "Still Water"
-        case .sand: "Raked Sand"
-        case .tide: "Night Tide"
-        case .harp: "Light Harp"
-        case .dots: "Dot Field"
+        case .leaves: "Leaf Pile"; case .water: "Still Water"; case .sand: "Raked Sand"
+        case .tide: "Night Tide"; case .harp: "Light Harp"; case .dots: "Dot Field"
+        case .candle: "Candle Flame"; case .frost: "Window Frost"; case .snow: "Snow Globe"
+        case .smoke: "Smoke"; case .mercury: "Mercury"; case .pendulum: "Pendulum Waves"
+        case .moss: "Moss & Fur"; case .rockpool: "Rock Pool"; case .clay: "Wet Clay"; case .origami: "Origami"
         }
     }
     var hint: String {
@@ -34,16 +39,25 @@ enum WorldID: String, CaseIterable, Identifiable, Codable {
         case .tide: "Sweep through the dark to wake the plankton."
         case .harp: "Sweep across the strings."
         case .dots: "Move through it. Click to send a wave."
+        case .candle: "Wave near the flame. It bends and recovers."
+        case .frost: "Breathe on the glass. Drag to wipe."
+        case .snow: "Drag to shake the globe."
+        case .smoke: "Move through the smoke."
+        case .mercury: "Push the beads together. Click to split them."
+        case .pendulum: "Nudge a pendulum."
+        case .moss: "Stroke the surface. Hold to press."
+        case .rockpool: "Touch the anemones. Drag to ripple."
+        case .clay: "Press and smooth the clay."
+        case .origami: "Drag a corner to fold. Click to unfold."
         }
     }
     var symbol: String {
         switch self {
-        case .leaves: "leaf.fill"
-        case .water: "drop.fill"
-        case .sand: "water.waves"
-        case .tide: "moon.stars.fill"
-        case .harp: "waveform.path"
-        case .dots: "circle.grid.3x3.fill"
+        case .leaves: "leaf.fill"; case .water: "drop.fill"; case .sand: "water.waves"
+        case .tide: "moon.stars.fill"; case .harp: "waveform.path"; case .dots: "circle.grid.3x3.fill"
+        case .candle: "flame.fill"; case .frost: "wind.snow"; case .snow: "snowflake.circle.fill"
+        case .smoke: "cloud.fill"; case .mercury: "circle.hexagongrid.fill"; case .pendulum: "metronome.fill"
+        case .moss: "pawprint.fill"; case .rockpool: "fish.fill"; case .clay: "hand.raised.fill"; case .origami: "paperplane.fill"
         }
     }
 }
@@ -91,8 +105,8 @@ final class Settings: ObservableObject {
         showMenuBar = d.object(forKey: "showMenuBar") as? Bool ?? true
         soundOn = d.object(forKey: "soundOn") as? Bool ?? true
         lastWorld = WorldID(rawValue: d.string(forKey: "lastWorld") ?? "") ?? .water
-        let stored = (d.stringArray(forKey: "enabledWorlds") ?? WorldID.allCases.map(\.rawValue)).compactMap(WorldID.init(rawValue:))
-        enabledWorlds = stored.isEmpty ? WorldID.allCases : stored
+        let stored = (d.stringArray(forKey: "enabledWorlds") ?? WorldID.defaultEnabled.map(\.rawValue)).compactMap(WorldID.init(rawValue:))
+        enabledWorlds = stored.isEmpty ? WorldID.defaultEnabled : stored
     }
 
     // MARK: Per-world options (stored as "opt.<world>.<key>")

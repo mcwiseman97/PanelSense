@@ -37,6 +37,10 @@ enum WorldOptions {
         case .tide: "Dark water and plankton that glow where you stir them."
         case .harp: "Strings of light, tuned so any sweep is music."
         case .dots: "A lattice that swells and parts like a lens."
+        case .candle: "A candle in a dark room. Wave near the flame."
+        case .frost: "Frosted glass over a blurred world. Breathe and wipe to clear it."
+        case .snow: "A glass globe of snow. Shake it and watch it settle."
+        default: ""
         }
     }
 
@@ -109,6 +113,34 @@ enum WorldOptions {
             OptionSpec(key: "ticks", title: "Ticks", control: .segmented([Choice(value: "on", label: "On"), Choice(value: "off", label: "Off")]), defaultString: "on", half: true),
             OptionSpec(key: "lens", title: "Lens", control: .slider(detents: [0.0, 0.5, 1.0], left: "Soft", right: "Strong"), defaultDouble: 0.5),
             volume("Volume")]
+        case .candle: return [
+            OptionSpec(key: "candle", title: "Candle", control: .swatches([
+                Choice(value: "taper", label: "Taper", swatch: "grad.f3e6c8-c9a46a.flame"), Choice(value: "pillar", label: "Pillar", swatch: "grad.efe0bd-b88f55.flame"),
+                Choice(value: "votive", label: "Votive", swatch: "grad.e89a45-9a4a14.flame")]), defaultString: "taper"),
+            OptionSpec(key: "flame", title: "Flame", control: .swatches([
+                Choice(value: "amber", label: "Amber", swatch: "grad.ffb347-ff7a18"), Choice(value: "gold", label: "Gold", swatch: "grad.ffe08a-ffb300"),
+                Choice(value: "rose", label: "Rose", swatch: "grad.ffb0a0-ff6b6b")]), defaultString: "amber"),
+            OptionSpec(key: "room", title: "Room", control: .segmented([Choice(value: "dark", label: "Dark"), Choice(value: "dusk", label: "Dusk window"), Choice(value: "bokeh", label: "Warm lights")]), defaultString: "dark"),
+            OptionSpec(key: "draft", title: "Draft", control: .segmented([Choice(value: "still", label: "Still"), Choice(value: "gentle", label: "Gentle"), Choice(value: "drafty", label: "Drafty")]), defaultString: "gentle"),
+            volume("Volume")]
+        case .frost: return [
+            OptionSpec(key: "scene", title: "Behind the glass", control: .swatches([
+                Choice(value: "city", label: "Night city", swatch: "grad.1b1650-e0457b-ffb347.building.2"), Choice(value: "dawn", label: "Winter dawn", swatch: "grad.f4a58a-9bb4e6-3a4f78.sunrise"),
+                Choice(value: "room", label: "Warm room", swatch: "grad.3a1608-b5521e-ffa23e.lightbulb")]), defaultString: "city"),
+            OptionSpec(key: "frost", title: "Frost", control: .segmented([Choice(value: "thin", label: "Thin"), Choice(value: "normal", label: "Normal"), Choice(value: "thick", label: "Thick")]), defaultString: "normal", half: true),
+            OptionSpec(key: "regrow", title: "Regrows", control: .segmented([Choice(value: "slow", label: "Slowly"), Choice(value: "medium", label: "Steadily"), Choice(value: "fast", label: "Quickly")]), defaultString: "medium", half: true),
+            OptionSpec(key: "squeak", title: "Squeak", control: .segmented([Choice(value: "on", label: "On"), Choice(value: "off", label: "Off")]), defaultString: "on"),
+            volume("Volume")]
+        case .snow: return [
+            OptionSpec(key: "scene", title: "Inside the globe", control: .swatches([
+                Choice(value: "cabin", label: "Cabin", swatch: "grad.14203c-3a5278-d99a4a.house.fill"), Choice(value: "pine", label: "Lit pine", swatch: "grad.0e2a2a-1d4a3d-e0b84a.tree.fill")]), defaultString: "cabin"),
+            OptionSpec(key: "glow", title: "Light", control: .swatches([
+                Choice(value: "warm", label: "Warm", swatch: "grad.ffd08a-ff9a3c"), Choice(value: "cool", label: "Cool", swatch: "grad.bfe6ff-6fb2ff")]), defaultString: "warm"),
+            OptionSpec(key: "flakes", title: "Flakes", control: .segmented([Choice(value: "fine", label: "Fine"), Choice(value: "large", label: "Large")]), defaultString: "fine", half: true),
+            OptionSpec(key: "settle", title: "Settles", control: .segmented([Choice(value: "quick", label: "Quickly"), Choice(value: "slow", label: "Slowly")]), defaultString: "slow", half: true),
+            OptionSpec(key: "music", title: "Music box", control: .segmented([Choice(value: "on", label: "On"), Choice(value: "off", label: "Off")]), defaultString: "on"),
+            volume("Volume")]
+        default: return [volume("Volume")]
         }
     }
 }

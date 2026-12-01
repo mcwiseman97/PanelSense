@@ -114,6 +114,10 @@ final class RenderService: ObservableObject {
                 idle(3)
             }
             ptr(0, 0, 0, 0, .exited); idle(5)
+        case .candle, .frost, .snow, .smoke, .mercury, .pendulum, .moss, .rockpool, .clay, .origami:
+            idle(8)
+            for i in 0..<40 { let f = CGFloat(i) / 39; ptr(30 + 200 * f, 70 + 120 * f + 30 * sin(f * 7), 1200, 300, .moved); frame() }
+            idle(10)
         case .dots:
             idle(4)
             for i in 0..<22 { ptr(130 + CGFloat(i) * 0.4, 128, 60, 0, .moved); frame() }

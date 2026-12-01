@@ -46,6 +46,29 @@ Every option in Settings was changed on the live panel (using the same code path
 
 Note on method: a first greyscale pass read three water options as "no change". Re-running in full colour from a clean default state showed they all work (water rows above, noise 1.8); the first pass had been comparing against a state that already had `bed = slate` stored.
 
+## New worlds
+
+### Batch 1
+
+| World | Option | Expected effect | Verified |
+|---|---|---|---|
+| Candle Flame | Candle (taper, pillar, votive) | candle shape and size | **yes** (votive 11.7; pillar and taper confirmed in crops) |
+| Candle Flame | Flame (amber, gold, rose) | flame and glow colour | **yes**, subtle (gold 3.6, rose 5.2 vs noise 2.7) |
+| Candle Flame | Room (dark, dusk window, warm lights) | background | **yes** (dusk 24.6, warm lights 3.5 vs noise 1.3) |
+| Candle Flame | Draft (still, gentle, drafty) | flicker and sway | wired (scales the flicker force); motion only, not measured; the preview demo waves the cursor |
+| Candle Flame | Volume | scales fire sound | wired through the shared synth gain (same path verified for water) |
+| Window Frost | Behind the glass (city, dawn, room) | scene seen through the glass | **yes** (dawn 51, room 24 vs noise 1.1) |
+| Window Frost | Frost (thin, normal, thick) | frost thickness | **yes** (thin 12, thick 9 vs noise 0.9) |
+| Window Frost | Regrows (slowly, steadily, quickly) | how fast frost returns | wired (changes the regrowth rate); time-based, not measured |
+| Window Frost | Squeak | wipe squeak on or off | wired (silences the squeak bed); not level-measured |
+| Window Frost | Volume | scales sound | wired through the shared synth gain |
+| Snow Globe | Inside the globe (cabin, lit pine) | scene inside | **yes** (confirmed in crops; small area so whole-panel metric is low) |
+| Snow Globe | Light (warm, cool) | window and light colour | **yes**, subtle and local to the globe (confirmed in crops) |
+| Snow Globe | Flakes (fine, large) | flake size and count | **yes** (flake count and size change; metric is noisy because flakes move) |
+| Snow Globe | Settles (quickly, slowly) | how long the snow swirls | wired (3 s versus 8 s decay of the swirl); time-based, not measured |
+| Snow Globe | Music box | notes while settling | wired (7 notes as it settles); not level-measured |
+| Snow Globe | Volume | scales sound | wired through the shared synth gain |
+
 ## General
 
 | Option | Verified |

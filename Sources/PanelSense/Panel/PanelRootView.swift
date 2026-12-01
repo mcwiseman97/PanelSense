@@ -97,30 +97,49 @@ struct Switcher: View {
     @ObservedObject var model: PanelModel
     @ObservedObject private var settings = Settings.shared
     var ns: Namespace.ID
-    var body: some View {
-        HStack(spacing: 2) {
-            ForEach(model.switcherWorlds) { id in
-                let selected = id == model.current
-                Button {
-                    withAnimation(.spring(response: 0.38, dampingFraction: 0.82)) { model.select(id) }
-                } label: {
-                    Image(systemName: id.symbol)
-                        .font(.system(size: 16, weight: .medium))
-                        .foregroundStyle(.white.opacity(selected ? 1 : (contrast == .increased ? 0.9 : 0.66)))
-                        .frame(width: 42, height: 36)
-                        .background {
-                            if selected {
-                                Capsule().fill(.white.opacity(0.24))
-                                    .overlay(Capsule().strokeBorder(.white.opacity(0.18), lineWidth: 0.5))
-                                    .matchedGeometryEffect(id: "sel", in: ns)
-                            }
-                        }
-                        .contentShape(Capsule())
+    private func item(_ id: WorldID) -> some View {
+        let selected = id == model.current
+        return Button {
+            withAnimation(.spring(response: 0.38, dampingFraction: 0.82)) { model.select(id) }
+        } label: {
+            Image(systemName: id.symbol)
+                .font(.system(size: 16, weight: .medium))
+                .foregroundStyle(.white.opacity(selected ? 1 : (contrast == .increased ? 0.9 : 0.66)))
+                .frame(width: 42, height: 36)
+                .background {
+                    if selected {
+                        Capsule().fill(.white.opacity(0.24))
+                            .overlay(Capsule().strokeBorder(.white.opacity(0.18), lineWidth: 0.5))
+                            .matchedGeometryEffect(id: "sel", in: ns)
+                    }
                 }
-                .buttonStyle(PressStyle())
-                .accessibilityLabel(id.title)
-                .accessibilityAddTraits(selected ? .isSelected : [])
-            }
+                .contentShape(Capsule())
+        }
+        .buttonStyle(PressStyle())
+        .accessibilityLabel(id.title)
+        .accessibilityAddTraits(selected ? .isSelected : [])
+        .id(id)
+    }
+
+    private let visible = 7
+    var body: some View {
+        let list = model.switcherWorlds
+        let row = HStack(spacing: 2) { ForEach(list) { item($0) } }
+        Group {
+            if list.count > visible {
+                // more than seven: a scrolling pill with soft edge fades, selection kept in view
+                ScrollViewReader { proxy in
+                    ScrollView(.horizontal, showsIndicators: false) { row }
+                        .frame(width: CGFloat(visible) * 44 - 2)
+                        .mask(HStack(spacing: 0) {
+                            LinearGradient(colors: [.clear, .black], startPoint: .leading, endPoint: .trailing).frame(width: 14)
+                            Rectangle().fill(.black)
+                            LinearGradient(colors: [.black, .clear], startPoint: .leading, endPoint: .trailing).frame(width: 14)
+                        })
+                        .onChange(of: model.current) { _, c in withAnimation(.easeInOut(duration: 0.3)) { proxy.scrollTo(c, anchor: .center) } }
+                        .onAppear { proxy.scrollTo(model.current, anchor: .center) }
+                }
+            } else { row }
         }
         .padding(5)
         .background(Glass().clipShape(Capsule()))

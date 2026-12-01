@@ -244,6 +244,14 @@ struct SwatchArt: View {
                         }
                     }
                 }
+            case "grad":
+                // grad.<hex>-<hex>-<hex>[.<sf symbol>]: a gradient tile with an optional glyph
+                let parts = key.split(separator: ".").map(String.init)
+                let cols = (parts.count > 1 ? parts[1] : "888888").split(separator: "-").map { Color(hex: String($0)) }
+                ZStack {
+                    LinearGradient(colors: cols.count > 1 ? cols : [cols[0], cols[0].opacity(0.6)], startPoint: .topLeading, endPoint: .bottomTrailing)
+                    if parts.count > 2 { Image(systemName: parts[2]).font(.system(size: 17, weight: .medium)).foregroundStyle(.white.opacity(0.9)).shadow(color: .black.opacity(0.3), radius: 2) }
+                }
             case "tool":
                 ZStack {
                     LinearGradient(colors: [Color(red: 0.90, green: 0.76, blue: 0.55), Color(red: 0.74, green: 0.57, blue: 0.37)], startPoint: .topLeading, endPoint: .bottomTrailing)
@@ -399,5 +407,14 @@ struct SandToolIcon: View {
                 ctx.fill(Path(ellipseIn: CGRect(x: 0.34 * w, y: 0.40 * h, width: 0.16 * w, height: 0.1 * h)), with: .color(.white.opacity(0.4)))
             }
         }
+    }
+}
+
+
+extension Color {
+    init(hex: String) {
+        var v: UInt64 = 0
+        Scanner(string: hex).scanHexInt64(&v)
+        self.init(red: Double((v >> 16) & 255) / 255, green: Double((v >> 8) & 255) / 255, blue: Double(v & 255) / 255)
     }
 }

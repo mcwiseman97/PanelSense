@@ -12,6 +12,10 @@ enum WorldRegistry {
         case .tide: return NightTideWorld()
         case .harp: return LightHarpWorld()
         case .dots: return DotFieldWorld()
+        case .candle: return ViewWorld<CandleView>(.candle)
+        case .frost: return ViewWorld<FrostView>(.frost)
+        case .snow: return ViewWorld<SnowGlobeView>(.snow)
+        default: return WaterWorld()      // replaced world by world
         }
     }
 }

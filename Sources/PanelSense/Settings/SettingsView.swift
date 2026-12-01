@@ -123,8 +123,9 @@ struct Shelf: View {
             HStack {
                 GroupLabel("In the switcher")
                 Spacer()
-                Text("Drag to reorder").font(.system(size: 11)).foregroundStyle(.tertiary)
+                Text("Hold and drag to reorder").font(.system(size: 11)).foregroundStyle(.tertiary)
             }
+            ScrollView(.horizontal, showsIndicators: false) {
             ZStack(alignment: .topLeading) {
                 let o = order, ec = enabledCount
                 ForEach(WorldID.allCases) { w in
@@ -141,12 +142,15 @@ struct Shelf: View {
                         .shadow(color: .black.opacity(isDrag ? 0.3 : 0), radius: 8, y: 4)
                         .animation(isDrag ? nil : .spring(response: 0.34, dampingFraction: 0.82), value: x)
                         .onTapGesture { withAnimation(.easeOut(duration: 0.15)) { selected = w } }
-                        .gesture(DragGesture(minimumDistance: 6, coordinateSpace: .local)
-                            .onChanged { v in drag(w, v.translation.width) }
+                        .gesture(LongPressGesture(minimumDuration: 0.18).sequenced(before: DragGesture(minimumDistance: 0))
+                            .onChanged { v in if case .second(true, let d?) = v { drag(w, d.translation.width) } }
                             .onEnded { _ in drop() })
                 }
             }
-            .frame(height: tile + 18, alignment: .topLeading)
+            .frame(width: slotX(WorldID.allCases.count - 1, enabledCount) + tile + 8, height: tile + 22, alignment: .topLeading)
+            .padding(.top, 5)
+            }
+            .frame(height: tile + 28)
         }
     }
 
