@@ -4,7 +4,7 @@ import simd
 import QuartzCore
 
 private let mercurySrc = MetalCore.common + """
-struct MercU { float4 view; float4 tone; float4 beads[24]; float4 misc; };   // misc.x: bead count, y: tray style
+struct MercU { float4 view; float4 tone; float4 beads[40]; float4 aux[40]; float4 rip[4]; float4 misc; };   // misc.x: bead count, y: tray style
 
 float3 studio(float3 R, float3 tint) {
     // a photographic studio seen in a mirror: a gridded ceiling softbox, a deep dark room, strip lights at the horizon, a warm bounce card
@@ -37,18 +37,28 @@ fragment float4 mercuryFrag(VOut in [[stage_in]], constant MercU& U [[buffer(0)]
     tray *= .8 + .4 * fbm(p * .02);
     tray += float3(.02, .022, .028) * smoothstep(.6, .0, length(in.uv - float2(.3, .2)));
     float3 col = tray;
+    // ripples that run out across the tray when two drops snap together
+    for (int k = 0; k < 4; k++) {
+        float4 rp = U.rip[k];
+        if (rp.w <= 0.0) continue;
+        float dd = length(p - rp.xy), R = rp.z * 260.0;
+        float ring = exp(-pow((dd - R) / 6.0, 2.0)) * rp.w;
+        col += float3(.15, .16, .20) * ring * (1.0 - rp.z);
+    }
 
     // the beads as a metaball field
     float F = 0.0; float2 grad = float2(0); float Rw = 0.0;
     float Fs = 0.0;
-    for (int i = 0; i < 24; i++) {
+    for (int i = 0; i < 40; i++) {
         if (i >= n) break;
         float4 b = U.beads[i];
+        float4 ax = U.aux[i];
         float2 d = p - b.xy;
         float d2 = dot(d, d) + 1.0;
-        float r2 = b.z * b.z;
+        float wobR = b.z * (1.0 + b.w * cos(2.0 * atan2(d.y, d.x) - ax.y * t + ax.x));
+        float r2 = wobR * wobR;
         F += r2 / d2;
-        Rw += b.z * (r2 / d2);
+        Rw += wobR * (r2 / d2);
         grad += -2.0 * r2 * d / (d2 * d2);
         float2 ds = p - (b.xy + float2(7.0, 10.0));
         Fs += r2 * 1.2 / (dot(ds, ds) + 40.0);
@@ -66,7 +76,7 @@ fragment float4 mercuryFrag(VOut in [[stage_in]], constant MercU& U [[buffer(0)]
         float3 env = studio(R, U.tone.rgb);
         float fres = pow(1.0 - nrm.z, 3.0);
         float graze = 1.0 - nrm.z;
-        float3 m = env * mix(1.0, 1.5, fres) * (1.0 - .35 * pow(graze, 2.0)) + U.tone.rgb * .02;     // metal: Fresnel-boosted mirror, darker where it turns away
+        float3 m = env * mix(1.0, 1.5, fres) * (1.0 - .80 * smoothstep(.45, .93, graze)) + U.tone.rgb * .02 + float3(.9, .95, 1.0) * smoothstep(.955, .995, graze) * .55;     // metal: Fresnel-boosted mirror, darker where it turns away
         // a sharp specular glint from the key light
         float3 Lk = normalize(float3(-.55, -.6, .6));
         m += float3(1.0, .98, .95) * pow(max(dot(nrm, normalize(Lk + float3(0, 0, 1))), 0.0), 120.0) * 1.2;
@@ -85,7 +95,13 @@ final class MercuryView: MetalSurfaceView, WorldView {
     private let pso: MTLRenderPipelineState
     private let options: WorldSettings
 
-    private struct Bead { var x: Float, y: Float, vx: Float = 0, vy: Float = 0, r: Float }
+    private struct Bead { var x: Float, y: Float, vx: Float = 0, vy: Float = 0, r: Float, wob: Float = 0, ph: Float = Float.random(in: 0..<6.28) }
+    private struct Ripple { var x: Float, y: Float, age: Float }
+    private var ripples: [Ripple] = []
+    private var heldMoved = false
+    private var heldDown = SIMD2<Float>(0, 0)
+    private var strandPts: [(SIMD2<Float>, Float)] = []
+    private var strandLast = SIMD2<Float>(0, 0)
     private var beads: [Bead] = []
     private var size = CGSize.zero
     private var time: Float = 0
@@ -140,19 +156,39 @@ final class MercuryView: MetalSurfaceView, WorldView {
     func pointer(_ e: PointerEvent) {
         lastEvent = e.timestamp
         switch e.phase {
-        case .exited: inside = false; down = false; held = nil; pvx = 0; pvy = 0
+        case .exited: inside = false; down = false; releaseHeld(); pvx = 0; pvy = 0
         case .down:
             inside = true; down = true; px = Float(e.location.x); py = Float(e.location.y)
-            // pressing a bead splits it; holding away from a bead gathers them
+            // pressing a bead picks it up: a tap splits it, a drag carries it (small) or pulls a strand out of it (large)
             if let i = beads.indices.min(by: { hypotf(beads[$0].x - px, beads[$0].y - py) < hypotf(beads[$1].x - px, beads[$1].y - py) }),
-               hypotf(beads[i].x - px, beads[i].y - py) < beads[i].r, beads[i].r > 12, beads.count < 22 {
-                split(i)
+               hypotf(beads[i].x - px, beads[i].y - py) < beads[i].r + 6 {
+                held = i; heldMoved = false; heldDown = SIMD2(px, py)
             }
-        case .up: down = false
+        case .up:
+            down = false
+            if let i = held, !heldMoved, i < beads.count, beads[i].r > 12, beads.count < 22 { split(i) }
+            releaseHeld()
         default:
             inside = true; px = Float(e.location.x); py = Float(e.location.y)
             pvx = Float(e.velocity.dx); pvy = Float(e.velocity.dy)
+            if held != nil, hypotf(px - heldDown.x, py - heldDown.y) > 7 { heldMoved = true }
         }
+    }
+
+    /// Let go: a carried bead keeps the hand's velocity, so it can be flung and will skid; a pulled strand snaps back and merges.
+    private func releaseHeld() {
+        if let i = held, i < beads.count, heldMoved {
+            if beads[i].r < 14 {
+                let sp = min(1800, hypotf(pvx, pvy))
+                if sp > 1 { beads[i].vx = pvx / max(1, hypotf(pvx, pvy)) * sp; beads[i].vy = pvy / max(1, hypotf(pvx, pvy)) * sp }
+                beads[i].wob = min(0.25, sp * 0.0002)
+            } else if !strandPts.isEmpty {
+                beads[i].wob = 0.22
+                ripples.append(Ripple(x: beads[i].x, y: beads[i].y, age: 0))
+                Synth.shared.bubble(freq: Float.random(in: 420...640), gain: 0.06, decay: 0.1, sweep: 0.5, send: 0.4, pan: beads[i].x / Float(size.width) - 0.5)
+            }
+        }
+        strandPts = []; held = nil; heldMoved = false
     }
 
     private func split(_ i: Int) {
@@ -160,8 +196,9 @@ final class MercuryView: MetalSurfaceView, WorldView {
         let r2 = b.r / 1.4142
         let a = Float.random(in: 0..<(2 * .pi))
         let dx = cosf(a), dy = sinf(a)
-        beads[i] = Bead(x: b.x + dx * r2 * 0.6, y: b.y + dy * r2 * 0.6, vx: b.vx + dx * 90, vy: b.vy + dy * 90, r: r2)
-        beads.append(Bead(x: b.x - dx * r2 * 0.6, y: b.y - dy * r2 * 0.6, vx: b.vx - dx * 90, vy: b.vy - dy * 90, r: r2))
+        beads[i] = Bead(x: b.x + dx * r2 * 0.6, y: b.y + dy * r2 * 0.6, vx: b.vx + dx * 90, vy: b.vy + dy * 90, r: r2, wob: 0.22)
+        beads.append(Bead(x: b.x - dx * r2 * 0.6, y: b.y - dy * r2 * 0.6, vx: b.vx - dx * 90, vy: b.vy - dy * 90, r: r2, wob: 0.22))
+        ripples.append(Ripple(x: b.x, y: b.y, age: 0))
         let s = Synth.shared
         s.bubble(freq: Float.random(in: 700...1200), gain: 0.1, decay: 0.07, sweep: 0.7, send: 0.5, pan: (b.x / Float(size.width) - 0.5))
         Haptics.shared.play(.levelChange)
@@ -194,6 +231,45 @@ final class MercuryView: MetalSurfaceView, WorldView {
 
         for i in beads.indices {
             var b = beads[i]
+            b.wob *= expf(-fdt * 2.6)
+            if i == held, heldMoved, inside {
+                if b.r < 14 {
+                    // carried: the drop follows the fingertip on a soft spring and takes its velocity
+                    b.vx = (px - b.x) * 16; b.vy = (py - b.y) * 16
+                    b.x += b.vx * fdt; b.y += b.vy * fdt
+                    b.wob = max(b.wob, min(0.12, hypotf(b.vx, b.vy) * 0.0001))
+                    beads[i] = b
+                    continue
+                } else {
+                    // pulled: a necking strand of tiny drops runs from the bead to the finger, and pinches off into droplets when stretched
+                    let o = SIMD2<Float>(b.x, b.y), pp = SIMD2<Float>(px, py)
+                    let dist = simd_length(pp - o)
+                    strandPts = []
+                    if dist > b.r * 1.15 {
+                        let dir = (pp - o) / dist
+                        let len = dist - b.r * 0.6
+                        let cnt = min(30, Int(len / 4.5))
+                        for k in 0..<max(cnt, 0) {
+                            let t = Float(k) / Float(max(cnt - 1, 1))
+                            let neck = 1 - 0.78 * sinf(min(1, len / 120) * .pi * 0.5) * sinf(t * .pi)        // the middle thins as it stretches
+                            strandPts.append((o + dir * (b.r * 0.6 + Float(k) * 4.5), max(1.3, 5.6 * (1 - 0.45 * t) * neck + 0.9)))
+                        }
+                        if len > 120 && b.r > 9 {
+                            // pinch off: the tip becomes a free droplet and the strand retracts
+                            let tipR: Float = 5.2
+                            beads.append(Bead(x: pp.x, y: pp.y, vx: pvx * 0.35, vy: pvy * 0.35, r: tipR, wob: 0.25))
+                            b.r = sqrtf(max(b.r * b.r - tipR * tipR, 64))
+                            b.wob = 0.2
+                            heldDown = pp                       // restart the pull
+                            Synth.shared.bubble(freq: Float.random(in: 900...1500), gain: 0.05, decay: 0.05, sweep: 0.7, send: 0.5, pan: b.x / W - 0.5)
+                            Haptics.shared.play(.alignment)
+                        }
+                    }
+                    b.vx *= 0.9; b.vy *= 0.9
+                    beads[i] = b
+                    continue
+                }
+            }
             if inside {
                 let dx = b.x - px, dy = b.y - py, d = hypotf(dx, dy)
                 let reach = b.r + 34
@@ -207,15 +283,17 @@ final class MercuryView: MetalSurfaceView, WorldView {
             }
             // a very slight tilt of the tray, so the beads wander
             b.vx += sinf(time * 0.21 + Float(i)) * 6 * fdt; b.vy += cosf(time * 0.17 + Float(i) * 1.3) * 6 * fdt
-            let damp = expf(-fdt * 1.5)
+            // friction: slow drops settle, fast ones skid a long way
+            let spd = hypotf(b.vx, b.vy)
+            let damp = expf(-fdt * (0.35 + 1.9 * expf(-spd / 260)))
             b.vx *= damp; b.vy *= damp
             b.x += b.vx * fdt; b.y += b.vy * fdt
             // tray walls
             let m: Float = 16
-            if b.x < m + b.r * 0.7 { b.x = m + b.r * 0.7; b.vx = abs(b.vx) * 0.5 }
-            if b.x > W - m - b.r * 0.7 { b.x = W - m - b.r * 0.7; b.vx = -abs(b.vx) * 0.5 }
-            if b.y < 60 + b.r * 0.7 { b.y = 60 + b.r * 0.7; b.vy = abs(b.vy) * 0.5 }
-            if b.y > H - 100 - b.r * 0.7 { b.y = H - 100 - b.r * 0.7; b.vy = -abs(b.vy) * 0.5 }
+            if b.x < m + b.r * 0.7 { b.x = m + b.r * 0.7; b.wob = max(b.wob, min(0.2, abs(b.vx) * 0.0006)); b.vx = abs(b.vx) * 0.6 }
+            if b.x > W - m - b.r * 0.7 { b.x = W - m - b.r * 0.7; b.wob = max(b.wob, min(0.2, abs(b.vx) * 0.0006)); b.vx = -abs(b.vx) * 0.6 }
+            if b.y < 60 + b.r * 0.7 { b.y = 60 + b.r * 0.7; b.wob = max(b.wob, min(0.2, abs(b.vy) * 0.0006)); b.vy = abs(b.vy) * 0.6 }
+            if b.y > H - 100 - b.r * 0.7 { b.y = H - 100 - b.r * 0.7; b.wob = max(b.wob, min(0.2, abs(b.vy) * 0.0006)); b.vy = -abs(b.vy) * 0.6 }
             moving += hypotf(b.vx, b.vy)
             beads[i] = b
         }
@@ -231,7 +309,9 @@ final class MercuryView: MetalSurfaceView, WorldView {
                     let area = a.r * a.r + b.r * b.r
                     let wa = a.r * a.r / area
                     let merged = Bead(x: a.x * wa + b.x * (1 - wa), y: a.y * wa + b.y * (1 - wa), vx: a.vx * wa + b.vx * (1 - wa), vy: a.vy * wa + b.vy * (1 - wa), r: sqrtf(area))
-                    beads[i] = merged; beads.remove(at: j)
+                    var mm = merged; mm.wob = 0.26; ripples.append(Ripple(x: mm.x, y: mm.y, age: 0))
+                    beads[i] = mm; beads.remove(at: j)
+                    if held == j { held = nil } else if let h = held, h > j { held = h - 1 }
                     let s = Synth.shared
                     s.bubble(freq: Float.random(in: 380...620), gain: 0.09, decay: 0.12, sweep: 0.5, send: 0.5, pan: (merged.x / W - 0.5))
                     Haptics.shared.play(.levelChange)
@@ -243,7 +323,7 @@ final class MercuryView: MetalSurfaceView, WorldView {
                     let rel = hypotf(a.vx - b.vx, a.vy - b.vy)
                     let nx = dx / d, ny = dy / d
                     let vrel = (b.vx - a.vx) * nx + (b.vy - a.vy) * ny
-                    if vrel < 0 { beads[i].vx += nx * vrel * 0.5; beads[i].vy += ny * vrel * 0.5; beads[j].vx -= nx * vrel * 0.5; beads[j].vy -= ny * vrel * 0.5; clink(a, b, speed: rel) }
+                    if vrel < 0 { beads[i].vx += nx * vrel * 0.5; beads[i].vy += ny * vrel * 0.5; beads[j].vx -= nx * vrel * 0.5; beads[j].vy -= ny * vrel * 0.5; clink(a, b, speed: rel); beads[i].wob = max(beads[i].wob, min(0.16, rel * 0.0009)); beads[j].wob = max(beads[j].wob, min(0.16, rel * 0.0009)) }
                 }
                 j += 1
             }
@@ -254,11 +334,15 @@ final class MercuryView: MetalSurfaceView, WorldView {
 
         let tint: SIMD3<Float>
         switch metal { case "gold": tint = SIMD3(1.0, 0.74, 0.32); case "copper": tint = SIMD3(0.98, 0.52, 0.36); case "chrome": tint = SIMD3(0.50, 0.60, 0.78); default: tint = SIMD3(0.93, 0.96, 1.0) }
-        var u = [SIMD4<Float>](repeating: .zero, count: 2 + 24 + 1)
+        for i in ripples.indices.reversed() { ripples[i].age += fdt * 1.3; if ripples[i].age > 1 { ripples.remove(at: i) } }
+        var u = [SIMD4<Float>](repeating: .zero, count: 2 + 40 + 40 + 4 + 1)
         u[0] = SIMD4(W, H, time, 0)
         u[1] = SIMD4(tint, 1)
-        for (k, b) in beads.prefix(24).enumerated() { u[2 + k] = SIMD4(b.x, b.y, b.r, 0) }
-        u[26] = SIMD4(Float(min(beads.count, 24)), 0, 0, 0)
+        var all: [(SIMD4<Float>, SIMD4<Float>)] = beads.map { (SIMD4($0.x, $0.y, $0.r, $0.wob), SIMD4($0.ph, 12 + 90 / max($0.r, 6), 0, 0)) }
+        for (pt, r) in strandPts { all.append((SIMD4(pt.x, pt.y, r, 0), SIMD4(0, 0, 0, 0))) }
+        for (k, b) in all.prefix(40).enumerated() { u[2 + k] = b.0; u[42 + k] = b.1 }
+        for (k, r) in ripples.suffix(4).enumerated() { u[82 + k] = SIMD4(r.x, r.y, r.age, 0.9) }
+        u[86] = SIMD4(Float(min(all.count, 40)), 0, 0, 0)
         let pass = MTLRenderPassDescriptor()
         pass.colorAttachments[0].texture = drawable.texture
         pass.colorAttachments[0].loadAction = .dontCare
