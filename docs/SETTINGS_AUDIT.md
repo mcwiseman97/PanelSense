@@ -147,3 +147,10 @@ Note on method: a first greyscale pass read three water options as "no change". 
 | Batch 1 worlds included | 40 | 0 | 0 |
 | Batch 2 worlds included | 36 | 0 | 0 |
 | All 16 worlds | 48 | 0 | 1 (Mercury opened by command; 14 targeted retries then opened 14/14, so most likely interference from real mouse movement while the test ran) |
+
+## Quality pass, batch 2 (Rock Pool, Smoke, Mercury)
+
+- Rock Pool: new options Fish (none/few/shoal), Seaweed (none/some/lots), Hermit crab (on/off); default light midday, clarity 0.04. Wired through reloadOptions and layoutAnemones.
+- Smoke: now a real fluid simulation; Source, Smoke tone, Thickness and Air options still drive it (Thickness sets the emission rate, Air adds a wandering breeze).
+- Mercury: new studio reflection (gridded softbox, strip lights, warm bounce card); Metal tint option unchanged.
+- Stress test: see commit message of the batch report.

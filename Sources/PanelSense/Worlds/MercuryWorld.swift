@@ -7,19 +7,24 @@ private let mercurySrc = MetalCore.common + """
 struct MercU { float4 view; float4 tone; float4 beads[24]; float4 misc; };   // misc.x: bead count, y: tray style
 
 float3 studio(float3 R, float3 tint) {
-    // a small photographic studio seen in a mirror: a bright ceiling panel, a dark band, soft boxes at the horizon, a dark floor
-    float elev = clamp(R.z, -1.0, 1.0);                  // 1 = straight up (the ceiling)
+    // a photographic studio seen in a mirror: a gridded ceiling softbox, a deep dark room, strip lights at the horizon, a warm bounce card
+    float elev = clamp(R.z, -1.0, 1.0);
     float az = atan2(R.y, R.x);
-    float3 c = float3(.30);
-    float ceilingPanel = smoothstep(.40, .80, elev);
-    c += float3(1.05, 1.08, 1.12) * ceilingPanel;
-    c *= 1.0 - .50 * exp(-pow((elev - .36) / .12, 2.0));                              // a dark reflection band between ceiling and horizon
-    float horizon = smoothstep(.30, .0, elev) * smoothstep(-.2, .03, elev);
-    float boxA = smoothstep(.60, .0, abs(az + 2.35)) * 3.0;                           // large soft box, upper left
-    float boxB = smoothstep(.30, .0, abs(az - .35)) * 1.7;                            // strip light, right
-    float boxC = smoothstep(.22, .0, abs(az + .6)) * 1.0;
-    c += float3(1.0, .98, .95) * horizon * (boxA + boxB + boxC);
-    c += float3(.12, .14, .18) * smoothstep(.0, -1.0, elev);                          // the tray reflected underneath
+    float3 c = mix(float3(.16, .17, .19), float3(.05, .055, .07), smoothstep(.0, .6, elev)) + float3(.10, .11, .13) * smoothstep(.55, .95, elev);
+    float2 q = R.xy / max(R.z, .12);
+    float2 w = abs(q - float2(-.22, .12));
+    float box = smoothstep(1.35, 1.12, max(w.x * .85, w.y)) * smoothstep(.12, .45, R.z);
+    float2 g = abs(fract(q * 1.1 + .5) - .5);
+    float bars = smoothstep(.055, .02, min(g.x, g.y));
+    c += float3(1.7, 1.72, 1.8) * box * (1.0 - .8 * bars);
+    c += float3(.10, .15, .26) * smoothstep(.1, .7, elev) * (1.0 - box) * .8;                   // cool ambient sky
+    float horizon = smoothstep(.34, .02, elev) * smoothstep(-.15, .04, elev);
+    float boxA = smoothstep(.55, .08, abs(az + 2.3)) * 3.4;                                 // big soft box, upper left
+    float boxB = smoothstep(.20, .03, abs(az - .45)) * 2.4;                                 // tall strip, right
+    float boxC = smoothstep(.35, .05, abs(az + .55)) * .9;
+    c += float3(1.0, .96, .9) * horizon * (boxA + boxC) + float3(.85, .93, 1.0) * horizon * boxB;
+    c += float3(.9, .45, .20) * smoothstep(.45, .0, abs(az - 2.5)) * smoothstep(.45, .1, elev) * smoothstep(-.1, .1, elev) * .8;   // a warm bounce card
+    c += float3(.10, .105, .12) * smoothstep(.0, -1.0, elev);
     return c * tint;
 }
 
@@ -60,7 +65,7 @@ fragment float4 mercuryFrag(VOut in [[stage_in]], constant MercU& U [[buffer(0)]
         float3 R = reflect(float3(0, 0, -1), nrm);
         float3 env = studio(R, U.tone.rgb);
         float fres = pow(1.0 - nrm.z, 3.0);
-        float3 m = env * (1.1 + .6 * fres) + U.tone.rgb * .05;
+        float3 m = env * (.95 + .8 * fres) + U.tone.rgb * .02;
         // a sharp specular glint from the key light
         float3 Lk = normalize(float3(-.55, -.6, .6));
         m += float3(1.0, .98, .95) * pow(max(dot(nrm, normalize(Lk + float3(0, 0, 1))), 0.0), 120.0) * 1.2;
