@@ -32,12 +32,10 @@ final class RockPoolView: WaterView, WorldView {
     }
 
     private struct Fish { var x: Float, y: Float, heading: Float, speed: Float, size: Float, kind: Int, phase: Float, turn: Float, startle: Float }
-    private struct Blade { var x: Float, y: Float, ang: Float, len: Float, phase: Float, hue: Float }
     private struct Crab { var x: Float, y: Float, heading: Float, hide: Float, hidden: Bool, pause: Float, walk: Float, phase: Float }
     private var fish: [Fish] = []
-    private var blades: [Blade] = []
     private var crab = Crab(x: 0, y: 0, heading: 0, hide: 0, hidden: false, pause: 1, walk: 0, phase: 0)
-    private var fishKey = "few", kelpKey = "some", crabOn = true
+    private var fishKey = "few", crabOn = true
     private var lastPoke: Float = 0
     private var lastSquirt: Float = 0
 
@@ -56,8 +54,8 @@ final class RockPoolView: WaterView, WorldView {
         var rebuilt = super.reloadOptions()
         tint = options.string("tint", "pink")
         let c = options.string("anemones", "some")
-        let f = options.string("fish", "few"), k = options.string("kelp", "some"), cr = options.string("crab", "on") == "on"
-        if c != countKey || f != fishKey || k != kelpKey || builtLayout.isEmpty { countKey = c; fishKey = f; kelpKey = k; layoutAnemones(); rebuilt = true }
+        let f = options.string("fish", "few"), cr = options.string("crab", "on") == "on"
+        if c != countKey || f != fishKey || builtLayout.isEmpty { countKey = c; fishKey = f; layoutAnemones(); rebuilt = true }
         crabOn = cr
         return rebuilt
     }
@@ -80,16 +78,7 @@ final class RockPoolView: WaterView, WorldView {
             list.append(Anemone(x: x, y: y, r: r, phase: Float.random(in: 0..<6.28), hue: Float.random(in: -0.08...0.08)))
         }
         anemones = list
-        // seaweed grows between the anemones; fish and the crab start somewhere open
-        let nb = 0                                  // no seaweed
-        blades = []
-        for _ in 0..<nb {
-            var cx = Float.random(in: 20...(W - 20)), cy = Float.random(in: 100...(H - 140))
-            for _ in 0..<12 where list.contains(where: { hypotf($0.x - cx, $0.y - cy) < $0.r * 1.7 }) { cx = Float.random(in: 20...(W - 20)); cy = Float.random(in: 100...(H - 140)) }
-            for _ in 0..<Int.random(in: 3...5) {
-                blades.append(Blade(x: cx + Float.random(in: -9...9), y: cy + Float.random(in: -6...6), ang: Float.random(in: 0..<6.28), len: Float.random(in: 62...120), phase: Float.random(in: 0..<6.28), hue: Float.random(in: 0...1)))
-            }
-        }
+        // fish and the crab start somewhere open
         let nf = ["none": 0, "few": 4, "shoal": 9][fishKey] ?? 4
         fish = (0..<nf).map { i in Fish(x: Float.random(in: 40...(W - 40)), y: Float.random(in: 120...(H - 160)), heading: Float.random(in: 0..<6.28), speed: 38, size: Float.random(in: 17...27), kind: i % 3, phase: Float.random(in: 0..<6.28), turn: 0, startle: 0) }
         crab = Crab(x: W * 0.3, y: H * 0.62, heading: 0.4, hide: 0, hidden: false, pause: 1, walk: 0, phase: 0)
@@ -182,27 +171,7 @@ final class RockPoolView: WaterView, WorldView {
             // the mouth
             inst.append(AInst(pos: SIMD2(a.x, a.y), radius: a.r * (0.17 + 0.07 * o), alpha: 0.95, color: SIMD4(0.03, 0.01, 0.02, 1)))
         }
-        // ---- seaweed: soft blades that sway with the current, the ripples and the cursor ----
         let Wf = Float(bounds.width), Hf = Float(bounds.height)
-        for b in blades {
-            var x = b.x, y = b.y
-            var ang = b.ang
-            var wave: Float = 0
-            if let sim { wave = sim.height(gx: x / Wf * Float(sim.w), gy: y / Hf * Float(sim.h)) }
-            let push: Float = { guard let t = touch else { return 0 }; let d = hypotf(Float(t.x) - x, Float(t.y) - y); return d < 120 ? (1 - d / 120) : 0 }()
-            let segs = 22
-            let seg = b.len / Float(segs)
-            for j in 0..<segs {
-                let f = Float(j) / Float(segs - 1)
-                ang += (sinf(ptime * 0.9 + b.phase + f * 2.4) * 0.16 + wave * 0.05 + push * 0.4 * sinf(ptime * 7 + f * 3)) * (0.4 + f)
-                x += cosf(ang) * seg * 0.95; y += sinf(ang) * seg * 0.95
-                let col = SIMD3<Float>(0.05, 0.26, 0.07) * (1 - f) + (b.hue > 0.5 ? SIMD3<Float>(0.62, 0.52, 0.10) : SIMD3<Float>(0.30, 0.55, 0.12)) * f
-                let r = (6.2 - 4.0 * f)
-                inst.append(AInst(pos: SIMD2(x + 6, y + 9), radius: r + 1.5, alpha: 0.22, color: SIMD4(0.01, 0.01, 0.01, 1)))
-                inst.append(AInst(pos: SIMD2(x, y), radius: r, alpha: 0.95, color: SIMD4(col, 1)))
-                if j % 3 == 0 { inst.append(AInst(pos: SIMD2(x - r * 0.3, y - r * 0.3), radius: r * 0.45, alpha: 0.5, color: SIMD4(col * 1.7, 1))) }
-            }
-        }
         // ---- the hermit crab: wanders over the rock, tucks into its shell when something comes close ----
         if crabOn, bounds.width > 10 {
             var c = crab
