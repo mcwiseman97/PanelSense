@@ -214,7 +214,6 @@ enum WorldOptions {
                 Choice(value: "orange", label: "Orange", swatch: "grad.ffe08a-e5601a"), Choice(value: "violet", label: "Violet", swatch: "grad.e0c8ff-7240c0")]), defaultString: "pink"),
             OptionSpec(key: "anemones", title: "How many", control: .segmented([Choice(value: "few", label: "Few"), Choice(value: "some", label: "Some"), Choice(value: "many", label: "Many")]), defaultString: "some", half: true),
             OptionSpec(key: "fish", title: "Fish", control: .segmented([Choice(value: "none", label: "None"), Choice(value: "few", label: "A few"), Choice(value: "shoal", label: "Shoal")]), defaultString: "few", half: true),
-            OptionSpec(key: "kelp", title: "Seaweed", control: .segmented([Choice(value: "none", label: "None"), Choice(value: "some", label: "Some"), Choice(value: "lots", label: "Lots")]), defaultString: "some", half: true),
             OptionSpec(key: "crab", title: "Hermit crab", control: .segmented([Choice(value: "on", label: "On"), Choice(value: "off", label: "Off")]), defaultString: "on", half: true),
             OptionSpec(key: "light", title: "Light", control: .segmented([Choice(value: "morning", label: "Morning"), Choice(value: "midday", label: "Midday"), Choice(value: "dusk", label: "Dusk")]), defaultString: "midday", half: true),
             OptionSpec(key: "clarity", title: "Clarity", control: .slider(detents: [0.0, 0.2, 1.0], left: "Clear", right: "Deep green"), defaultDouble: 0.04),

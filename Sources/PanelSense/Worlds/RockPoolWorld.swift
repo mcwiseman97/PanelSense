@@ -81,7 +81,7 @@ final class RockPoolView: WaterView, WorldView {
         }
         anemones = list
         // seaweed grows between the anemones; fish and the crab start somewhere open
-        let nb = ["none": 0, "some": 8, "lots": 16][kelpKey] ?? 8
+        let nb = 0                                  // no seaweed
         blades = []
         for _ in 0..<nb {
             var cx = Float.random(in: 20...(W - 20)), cy = Float.random(in: 100...(H - 140))
