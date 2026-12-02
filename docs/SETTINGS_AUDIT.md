@@ -168,3 +168,13 @@ Note on method: a first greyscale pass read three water options as "no change". 
 - Pendulum Waves: continuous anti-aliased strings, bobs react to a click (strike), the pattern's alignment brightens the halo and lengthens the notes.
 - Smoke re-checked after smoothing: smoother edges, about 60 fps at roughly 40% of one core.
 - Moss & Fur: dew lenses and mounds. Origami: linen desk and sagging sheet. Wet Clay: starts as a dome on a plaster bat.
+
+## Finishing pass
+
+- Origami: cylinder-bend folds that follow the drag direction from any point, tightening to a crisp crease on release; per-vertex lighting and a backlit glow where the bend turns from the light. Layers fold together. True alpha see-through between layers is not done.
+- Wet Clay: new Natural hands option (default) chosen by speed, pressure and the option key (Option = wire); the old picker stays as an override. Potter's wheel: toggle in the panel pill and a Settings option; the clay turns and finger pressure works a whole ring. Wet slip is concentric glossy throwing rings, not streaks from drags.
+- Mercury: wobble, ripple on merge, carry-and-fling with skid, a strand that necks and pinches off, and a darker grazing edge with a thin bright rim.
+- Window Frost: a grid growth simulation (anisotropic growth on a square grid) was tried and rejected (it produced a diagonal lattice). Shipped: the analytic ferns grow in as the frost creeps back, with a ceiling so clear glass stays between them; breath droplets run and leave clear trails.
+- Moss & Fur: dew rolls down when brushed, merges and swells; "Combing recovers" (Slowly, Steadily, Quickly) controls how fast the pattern recovers.
+- Smoke: Style option (Incense ribbon default, Billowing plume), a small diffusion pass to remove stair-stepping.
+- Pendulum Waves: strum across the row with a drag set the bobs swinging (checked with a synthetic drag); click strikes a bob; alignment brightens light and lengthens notes.
