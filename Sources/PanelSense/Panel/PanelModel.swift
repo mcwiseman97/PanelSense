@@ -63,6 +63,7 @@ final class PanelModel: ObservableObject {
                 let rebuilt = self.currentWorld.settingsChanged()
                 if rebuilt && self.isPreview { self.container?.dip() }
                 if self.isPreview { self.scheduleDemo() }
+                self.verifyRendering(after: 0.45)
             }
         }.store(in: &bag)
     }
@@ -142,6 +143,27 @@ final class PanelModel: ObservableObject {
             container?.display(id, view: view(for: id), direction: 1)
             framesAtShow = 0
             world(id).appear()
+        }
+    }
+
+    /// After an option change the world may have rebuilt buffers or pipelines; if it stops presenting frames, restart it, then rebuild it.
+    func verifyRendering(after delay: TimeInterval, escalate: Bool = false) {
+        guard isVisible, let v = views[current] as? MetalSurfaceView else { return }
+        let id = current, before = v.framesRendered
+        DispatchQueue.main.asyncAfter(deadline: .now() + delay) { [weak self] in
+            guard let self, self.isVisible, self.current == id, let v = self.views[id] as? MetalSurfaceView else { return }
+            if v.framesRendered > before + 1 { return }
+            if !escalate {
+                NSLog("PanelSense: \(id.rawValue) stopped presenting after an option change, restarting display link")
+                v.restartRendering()
+                self.verifyRendering(after: 0.5, escalate: true)
+            } else {
+                NSLog("PanelSense: \(id.rawValue) still silent after an option change, rebuilding the world")
+                self.worlds[id]?.disappear(); self.worlds[id] = nil; self.views[id] = nil
+                self.container?.reset()
+                self.container?.display(id, view: self.view(for: id), direction: 1)
+                self.world(id).appear()
+            }
         }
     }
 
