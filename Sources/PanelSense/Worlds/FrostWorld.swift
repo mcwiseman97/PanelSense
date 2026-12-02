@@ -271,7 +271,7 @@ final class FrostView: MetalSurfaceView, WorldView {
             let dx = CGFloat(px) - l.x, dy = CGFloat(py) - l.y, d = hypot(dx, dy)
             if d > 3 { for i in 1..<Int(d / 3) { let f = CGFloat(i) / CGFloat(Int(d / 3)); clear(at: Float(l.x + dx * f), Float(l.y + dy * f), radius: 19, amount: 1.0) } }
             wipeAccum += d
-            if wipeAccum > 46 { wipeAccum = 0; Haptics.shared.play(.alignment) }
+            if wipeAccum > 46 * Haptics.shared.cadence { wipeAccum = 0; Haptics.shared.play(.alignment) }
         }
         last = down ? CGPoint(x: CGFloat(px), y: CGFloat(py)) : nil
 

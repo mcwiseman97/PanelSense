@@ -178,3 +178,7 @@ Note on method: a first greyscale pass read three water options as "no change". 
 - Moss & Fur: dew rolls down when brushed, merges and swells; "Combing recovers" (Slowly, Steadily, Quickly) controls how fast the pattern recovers.
 - Smoke: Style option (Incense ribbon default, Billowing plume), a small diffusion pass to remove stair-stepping.
 - Pendulum Waves: strum across the row with a drag set the bobs swinging (checked with a synthetic drag); click strikes a bob; alignment brightens light and lengthens notes.
+
+## Haptics levels
+
+Off, Subtle, Normal, Strong (default; the old Full maps to it), Maximum (experimental, private MultitouchSupport actuator; falls back to Strong if it cannot load). Strong uses the firmest built-in pattern for everything and a three-pulse burst for emphasis events; continuous textures tick about 1.5x denser in Clay, Moss & Fur and Frost. A Test button in Settings plays light, medium and heavy taps. Added touch events: Pendulum Waves (strike and strum ticks) and Smoke (stirring ticks). Nothing here can be felt or measured from the app's side.

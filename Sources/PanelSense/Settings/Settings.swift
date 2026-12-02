@@ -7,7 +7,7 @@ enum EdgeSide: String, CaseIterable, Identifiable {
 }
 
 enum HapticsLevel: String, CaseIterable, Identifiable {
-    case off, subtle, full
+    case off, subtle, normal, strong, maximum
     var id: String { rawValue }
     var label: String { rawValue.capitalized }
 }
@@ -99,7 +99,9 @@ final class Settings: ObservableObject {
         hotkeyLabel = d.string(forKey: "hotkeyLabel") ?? "Space"
         hotkeyModifiers = d.object(forKey: "hotkeyMods") as? Int ?? (4096 | 2048) // control + option (Carbon)
         noFullScreen = d.bool(forKey: "noFullScreen")
-        haptics = HapticsLevel(rawValue: d.string(forKey: "haptics") ?? "") ?? .full
+        // "full" was the old default; it now means Strong, since Normal felt too gentle
+        let storedHaptics = d.string(forKey: "haptics") ?? ""
+        haptics = HapticsLevel(rawValue: storedHaptics == "full" ? "strong" : storedHaptics) ?? .strong
         masterVolume = d.object(forKey: "masterVolume") as? Double ?? 0.8
         quietOnCall = d.object(forKey: "quietOnCall") as? Bool ?? true
         showMenuBar = d.object(forKey: "showMenuBar") as? Bool ?? true

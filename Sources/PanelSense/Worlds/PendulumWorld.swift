@@ -84,6 +84,7 @@ final class PendulumView: MetalSurfaceView, WorldView {
     private var resetT: Float = 0
     private var noteLimiter: Float = 0
     private var align: Float = 0
+    private var strumTick: Float = 0
 
     // options
     private var count = 15, palette = "aurora", trails = true, period = "classic", notes = true
@@ -166,7 +167,7 @@ final class PendulumView: MetalSurfaceView, WorldView {
             // striking a bob sets it swinging, away from where it was hit
             for i in pends.indices {
                 let bx = pivotX(i) + pends[i].x, by = barY + 6 + pends[i].len
-                if hypotf(px - bx, py - by) < 26 { pends[i].v += (bx >= px ? 1 : -1) * amp * pends[i].omega * 1.4 }
+                if hypotf(px - bx, py - by) < 26 { Haptics.shared.play(.levelChange); pends[i].v += (bx >= px ? 1 : -1) * amp * pends[i].omega * 1.4 }
             }
         default:
             inside = true; px = Float(e.location.x); py = Float(e.location.y)
@@ -183,6 +184,7 @@ final class PendulumView: MetalSurfaceView, WorldView {
         let fdt = min(Float(dt), 0.033)
         time += fdt
         noteLimiter -= fdt
+        strumTick -= fdt
         if inside, CACurrentMediaTime() - lastEvent > 0.05 { let k = expf(-fdt * 14); pvx *= k; pvy *= k }
         let calm: Float = NSWorkspace.shared.accessibilityDisplayShouldReduceMotion ? 0.6 : 1
         let A = amp
@@ -205,6 +207,7 @@ final class PendulumView: MetalSurfaceView, WorldView {
                 let reach: Float = 46
                 if d < reach {
                     let infl = 1 - d / reach
+                    if abs(pvx) > 150 && infl > 0.3 && strumTick <= 0 { strumTick = 0.05; Haptics.shared.play(.alignment) }
                     p.v += pvx * 0.9 * infl * fdt * 20 * calm
                     p.v = max(-A * p.omega * 2.4, min(A * p.omega * 2.4, p.v))
                 }

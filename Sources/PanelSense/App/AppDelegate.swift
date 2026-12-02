@@ -22,6 +22,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         if let i = args.firstIndex(of: "--dump-leaves"), i + 1 < args.count {
             LeafAtlas.contactSheet(LeafAtlas.loadOrGenerate(), to: args[i + 1]); exit(0)
         }
+        _ = TrackpadActuator.shared            // resolve the private trackpad actuator now and log what loaded
         if args.contains("--show") { DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) { self.panel.show(on: nil) } }
         if args.contains("--settings") { DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) { SettingsWindowController.shared.show() } }
         DistributedNotificationCenter.default().addObserver(forName: .init("com.panelsense.command"), object: nil, queue: .main) { [weak self] n in
@@ -53,7 +54,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                     switch p[1] {
                     case "edge": st.edge = EdgeSide(rawValue: p[2]) ?? .right
                     case "delay": st.pushDelay = Double(p[2]) ?? 0.12
-                    case "haptics": st.haptics = HapticsLevel(rawValue: p[2]) ?? .full
+                    case "haptics": st.haptics = HapticsLevel(rawValue: p[2]) ?? .strong
                     case "volume": st.masterVolume = Double(p[2]) ?? 0.8
                     case "fullscreen": st.noFullScreen = p[2] == "1"
                     case "menubar": st.showMenuBar = p[2] == "1"

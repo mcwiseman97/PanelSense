@@ -219,6 +219,7 @@ final class SmokeView: MetalSurfaceView, WorldView {
     private var lastEvent: TimeInterval = 0
     private var disturbance: Float = 0
     private var whispAccum: Float = 0
+    private var smokeTick: Float = 0
 
     // options
     private var source = "incense", tone = "silver", wind = "none", density = "normal", style = "ribbon"
@@ -330,6 +331,8 @@ final class SmokeView: MetalSurfaceView, WorldView {
         let s = Synth.shared
         s.bed(0, gain: 0.006 + 0.03 * disturbance, cutoff: 1500 + 1800 * disturbance, q: 0.35, type: 0, send: 0.3)
         s.bed(1, gain: 0.006 + 0.012 * disturbance, cutoff: 260, q: 0.5, type: 1, send: 0.2)
+        smokeTick -= fdt
+        if disturbance > 0.15 && smokeTick <= 0 { smokeTick = 0.09 / max(0.5, Float(1 / Haptics.shared.cadence)); Haptics.shared.play(.alignment) }
         whispAccum += fdt * disturbance * 5
         if whispAccum > 1 { whispAccum = 0; s.grain(freq: Float.random(in: 900...2600), q: 0.5, gain: 0.03 * (0.5 + disturbance), dur: Float.random(in: 0.18...0.4), send: 0.5, pan: (px / Float(size.width) - 0.5), click: 0); if disturbance > 0.5 { Haptics.shared.play(.generic) } }
 

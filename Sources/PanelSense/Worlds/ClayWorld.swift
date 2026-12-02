@@ -356,7 +356,7 @@ final class ClayView: MetalSurfaceView, WorldView {
             }
             last = loc
             hapticAccum += d; squelchAccum += d
-            if hapticAccum > 30 { hapticAccum = 0; Haptics.shared.play(.alignment) }
+            if hapticAccum > 30 * Haptics.shared.cadence { hapticAccum = 0; Haptics.shared.play(.alignment) }
             if t == .thumb && squelchAccum > 55 { squelchAccum = 0; s.bubble(freq: Float.random(in: 220...520), gain: 0.04, decay: 0.05, sweep: 0.6, send: 0.3, pan: 0) }
         default: break
         }

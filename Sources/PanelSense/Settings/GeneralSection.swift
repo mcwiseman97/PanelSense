@@ -45,7 +45,18 @@ struct GeneralSection: View {
                     VStack(alignment: .leading, spacing: 12) {
                         GroupLabel("Feel")
                         SettingRow(title: "Haptics") {
-                            CapsuleSegmented(options: HapticsLevel.allCases.map { ($0.label, $0) }, selection: Binding(get: { settings.haptics }, set: { settings.haptics = $0; Haptics.shared.playUI(.levelChange) }))
+                            HStack(spacing: 10) {
+                                CapsuleSegmented(options: HapticsLevel.allCases.map { ($0.label, $0) }, selection: Binding(get: { settings.haptics }, set: { settings.haptics = $0; Haptics.shared.test() }))
+                                Button("Test") { Haptics.shared.test() }
+                                    .buttonStyle(.plain).font(.system(size: 12, weight: .medium))
+                                    .padding(.horizontal, 10).padding(.vertical, 5)
+                                    .background(Capsule().fill(.white.opacity(0.10)))
+                                    .accessibilityLabel("Test haptics")
+                            }
+                        }
+                        if settings.haptics == .maximum {
+                            Text(Haptics.shared.maximumAvailable ? "Maximum is experimental: it uses a private macOS API to drive the trackpad directly." : "Maximum is unavailable on this Mac, so Strong is used instead.")
+                                .font(.system(size: 11)).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
                         }
                         VStack(alignment: .leading, spacing: 2) {
                             Text("Master volume").font(.system(size: 13))

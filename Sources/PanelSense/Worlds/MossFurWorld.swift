@@ -260,7 +260,7 @@ final class MossFurView: MetalSurfaceView, WorldView {
         s.bed(0, gain: energy * (surface == "velvet" ? 0.05 : 0.09), cutoff: surface == "moss" ? 2600 + 2200 * energy : 3600 + 2600 * energy, q: 0.55, type: 0, send: 0.1)
         s.bed(1, gain: pressAmt * 0.03 + energy * 0.02, cutoff: 420, q: 0.5, type: 1, send: 0.08)
         combAccum += speed * fdt
-        if combAccum > 34 { combAccum = 0; Haptics.shared.play(.alignment) }
+        if combAccum > 34 * Float(Haptics.shared.cadence) { combAccum = 0; Haptics.shared.play(.alignment) }
 
         let base: SIMD3<Float>, tip: SIMD3<Float>
         func lin(_ r: Float, _ g: Float, _ b: Float) -> SIMD3<Float> { SIMD3(powf(r, 2.2), powf(g, 2.2), powf(b, 2.2)) }
