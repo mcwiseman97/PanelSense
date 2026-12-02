@@ -4,7 +4,7 @@ import simd
 import QuartzCore
 
 private let pendulumSrc = MetalCore.common + GlowShaders.source + """
-struct PendU { float4 view; float4 bar; };
+struct PendU { float4 view; float4 bar; float4 bobs[24]; float4 cols[24]; };
 fragment float4 pendBgFrag(VOut in [[stage_in]], constant PendU& U [[buffer(0)]]) {
     float2 p = in.uv * U.view.xy;
     float3 col = mix(float3(.012, .012, .02), float3(.03, .03, .05), smoothstep(0.0, 1.0, in.uv.y));
@@ -17,6 +17,36 @@ fragment float4 pendBgFrag(VOut in [[stage_in]], constant PendU& U [[buffer(0)]]
         float3 m = float3(.30, .31, .34) * (.55 + .45 * smoothstep(1.0, -1.0, k)) * (.85 + .3 * fbm(float2(p.x * .5, p.y * 6.0)));
         m += float3(1) * smoothstep(.2, .0, abs(k + .85)) * .35;
         col = mix(col, m, smoothstep(1.0, .85, abs(k)));
+    }
+    int nb = int(U.bar.z + .5);
+    // soft shadows on the wall behind (light from the upper left), then the polished spheres themselves
+    for (int i = 0; i < 24; i++) {
+        if (i >= nb) break;
+        float4 b = U.bobs[i];
+        float2 ds = p - (b.xy + float2(13.0, 20.0));
+        col *= 1.0 - .55 * smoothstep(b.z * 1.9, b.z * .45, length(ds)) * smoothstep(0.0, 40.0, b.y - U.bar.x);
+    }
+    for (int i = 0; i < 24; i++) {
+        if (i >= nb) break;
+        float4 b = U.bobs[i];
+        float2 d = (p - b.xy) / b.z;
+        float r2 = dot(d, d);
+        if (r2 < 1.0) {
+            float3 n = float3(d, sqrt(1.0 - r2));
+            float3 hue = U.cols[i].rgb;
+            float3 R = reflect(float3(0, 0, -1), n);
+            // a little studio in the sphere: bright top softbox, dark room, a warm floor bounce
+            float up = clamp(-R.y, -1.0, 1.0);
+            float3 env = mix(float3(.02, .02, .03), float3(.9, .92, 1.0), smoothstep(.15, .85, up));
+            env += float3(.9, .95, 1.0) * smoothstep(.07, .0, abs(R.x + .35 * R.y + .45) - .03) * smoothstep(-.2, .5, up) * .8;
+            env += hue * .45 * smoothstep(.1, -.9, up);
+            float3 L = normalize(float3(-.5, -.6, .65));
+            float diff = max(dot(n, L), 0.0);
+            float fres = pow(1.0 - n.z, 3.0);
+            float3 c = hue * (.10 + .75 * diff) + env * (.35 + .65 * fres) * mix(float3(1.0), hue * .6 + .4, .5);
+            c += float3(1.0) * pow(max(dot(reflect(-L, n), float3(0, 0, 1)), 0.0), 60.0) * 1.1;
+            col = mix(col, c, smoothstep(1.0, .965, r2));
+        }
     }
     col += (hash21(in.pos.xy) - .5) / 300.0;
     return float4(col, 1.0);
@@ -206,16 +236,19 @@ final class PendulumView: MetalSurfaceView, WorldView {
                 }
             }
             let speed = abs(p.v) / max(1, A * p.omega)
-            batch.add(GlowInst(pos: SIMD2(bx, bY), radius: 28, intensity: 0.45 + 0.4 * speed, color: SIMD4(p.hue, 1), param: SIMD4(0, 2.0, 0, 0)))
-            batch.add(GlowInst(pos: SIMD2(bx, bY), radius: 8.5, intensity: 1.6, color: SIMD4(p.hue * 0.7 + 0.3, 1), param: SIMD4(1, 0.35, 0, 0)))
-            batch.add(GlowInst(pos: SIMD2(bx - 2.5, bY - 2.8), radius: 3.5, intensity: 1.4, color: SIMD4(1, 1, 1, 1), param: SIMD4(0, 1.5, 0, 0)))
+            batch.add(GlowInst(pos: SIMD2(bx, bY), radius: 26, intensity: 0.22 + 0.5 * speed, color: SIMD4(p.hue, 1), param: SIMD4(0, 2.0, 0, 0)))
         }
-        var u = [SIMD4<Float>](repeating: .zero, count: 2)
+        var u = [SIMD4<Float>](repeating: .zero, count: 50)
         u[0] = SIMD4(Float(size.width), Float(size.height), time, 0)
-        u[1] = SIMD4(barY, 8, 0, 0)
+        let bobR = min(spacing * 0.42, 15)
+        u[1] = SIMD4(barY, 8, Float(min(24, pends.count)), 0)
+        for (i, p) in pends.prefix(24).enumerated() {
+            u[2 + i] = SIMD4(pivotX(i) + p.x, barY + 6 + p.len, bobR, 0)
+            u[26 + i] = SIMD4(p.hue, 1)
+        }
         let enc = cb.makeRenderCommandEncoder(descriptor: bloom.scenePass())!
         enc.setRenderPipelineState(bgPSO)
-        enc.setFragmentBytes(&u, length: 32, index: 0)
+        enc.setFragmentBytes(&u, length: MemoryLayout<SIMD4<Float>>.stride * u.count, index: 0)
         enc.drawPrimitives(type: .triangle, vertexStart: 0, vertexCount: 3)
         batch.encode(enc, view: SIMD2(Float(size.width), Float(size.height)))
         enc.endEncoding()

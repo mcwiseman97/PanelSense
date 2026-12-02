@@ -50,6 +50,19 @@ fragment float4 smokeBgFrag(VOut in [[stage_in]], constant SmokeU& U [[buffer(0)
     return float4(col, 1.0);
 }
 
+float bicubicDens(texture2d<float> t, float2 uv) {
+    constexpr sampler sm(address::clamp_to_edge, filter::linear);
+    float2 sz = float2(t.get_width(), t.get_height());
+    float2 x = uv * sz - .5, f = fract(x), i = floor(x);
+    float2 w0 = f * (-.5 + f * (1.0 - .5 * f)), w1 = 1.0 + f * f * (-2.5 + 1.5 * f), w2 = f * (.5 + f * (2.0 - 1.5 * f)), w3 = f * f * (-.5 + .5 * f);
+    float2 g0 = w0 + w1, g1 = w2 + w3;
+    float2 h0 = (i - .5 + w1 / g0 + .5) / sz, h1 = (i + 1.5 + w3 / g1 + .5) / sz;
+    h0 = (i - 1.0 + w1 / g0 + .5) / sz; h1 = (i + 1.0 + w3 / g1 + .5) / sz;
+    float r = g0.y * (g0.x * t.sample(sm, float2(h0.x, h0.y)).r + g1.x * t.sample(sm, float2(h1.x, h0.y)).r)
+            + g1.y * (g0.x * t.sample(sm, float2(h0.x, h1.y)).r + g1.x * t.sample(sm, float2(h1.x, h1.y)).r);
+    return max(r, 0.0);
+}
+
 fragment float4 smokeFrag(VOut in [[stage_in]], constant SmokeU& U [[buffer(0)]], texture2d<float> dens [[texture(0)]]) {
     constexpr sampler sm(address::clamp_to_edge, filter::linear);
     float2 size = U.view.xy; float t = U.view.z;
@@ -57,7 +70,7 @@ fragment float4 smokeFrag(VOut in [[stage_in]], constant SmokeU& U [[buffer(0)]]
     // fine filaments: warp the lookup with a little noise so the coarse fluid grid reads as wisps
     float2 w = float2(fbm(p * .035 + t * .05), fbm(p * .035 + 7.0 - t * .04)) - .5;
     float2 uvw = in.uv + w * float2(.012, .005);
-    float d = dens.sample(sm, uvw).r;
+    float d = bicubicDens(dens, uvw);
     float fine = .86 + .28 * fbm(p * .05 + float2(0, -t * .4));
     d *= fine;
     if (d < .002) return float4(0);
@@ -234,7 +247,7 @@ final class SmokeView: MetalSurfaceView, WorldView {
     }
     private func buildFluid() {
         guard size.width > 10 else { return }
-        let gw = 104, gh = max(80, Int(Float(gw) * Float(size.height / size.width)))
+        let gw = 136, gh = max(80, Int(Float(gw) * Float(size.height / size.width)))
         fluid = SmokeFluid(w: gw, h: gh)
         half = [Float16](repeating: 0, count: gw * gh)
         let d = MTLTextureDescriptor.texture2DDescriptor(pixelFormat: .r16Float, width: gw, height: gh, mipmapped: false)

@@ -154,3 +154,10 @@ Note on method: a first greyscale pass read three water options as "no change". 
 - Smoke: now a real fluid simulation; Source, Smoke tone, Thickness and Air options still drive it (Thickness sets the emission rate, Air adds a wandering breeze).
 - Mercury: new studio reflection (gridded softbox, strip lights, warm bounce card); Metal tint option unchanged.
 - Stress test: see commit message of the batch report.
+
+## Batch 3 (Window Frost, Pendulum Waves) and follow-ups
+
+- Frost: thinner frost in the middle and thicker at the frame, brighter saturated scenes, finer crystal veins. Options unchanged.
+- Pendulum Waves: bobs are now polished spheres with studio reflections and wall shadows (24 bobs max in the shader). Options unchanged.
+- Smoke: bicubic density sampling and a 136-wide grid. Mercury: opaque metal with a Fresnel-boosted mirror.
+- Black-panel hunt: 110 cycles of world switches plus 1-3 option changes while shown (Candle and the new worlds weighted): 0 persistent black, 0 transient dark. Added a post-option-change frame check that restarts the display link and then rebuilds the world.

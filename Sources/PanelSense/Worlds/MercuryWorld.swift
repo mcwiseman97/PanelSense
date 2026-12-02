@@ -10,7 +10,7 @@ float3 studio(float3 R, float3 tint) {
     // a photographic studio seen in a mirror: a gridded ceiling softbox, a deep dark room, strip lights at the horizon, a warm bounce card
     float elev = clamp(R.z, -1.0, 1.0);
     float az = atan2(R.y, R.x);
-    float3 c = mix(float3(.16, .17, .19), float3(.05, .055, .07), smoothstep(.0, .6, elev)) + float3(.10, .11, .13) * smoothstep(.55, .95, elev);
+    float3 c = mix(float3(.20, .21, .25), float3(.62, .65, .72), smoothstep(.15, .95, elev));
     float2 q = R.xy / max(R.z, .12);
     float2 w = abs(q - float2(-.22, .12));
     float box = smoothstep(1.35, 1.12, max(w.x * .85, w.y)) * smoothstep(.12, .45, R.z);
@@ -65,7 +65,8 @@ fragment float4 mercuryFrag(VOut in [[stage_in]], constant MercU& U [[buffer(0)]
         float3 R = reflect(float3(0, 0, -1), nrm);
         float3 env = studio(R, U.tone.rgb);
         float fres = pow(1.0 - nrm.z, 3.0);
-        float3 m = env * (.95 + .8 * fres) + U.tone.rgb * .02;
+        float graze = 1.0 - nrm.z;
+        float3 m = env * mix(1.0, 1.5, fres) * (1.0 - .35 * pow(graze, 2.0)) + U.tone.rgb * .02;     // metal: Fresnel-boosted mirror, darker where it turns away
         // a sharp specular glint from the key light
         float3 Lk = normalize(float3(-.55, -.6, .6));
         m += float3(1.0, .98, .95) * pow(max(dot(nrm, normalize(Lk + float3(0, 0, 1))), 0.0), 120.0) * 1.2;

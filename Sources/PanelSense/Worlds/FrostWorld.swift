@@ -44,7 +44,8 @@ float3 frostScene(float2 p, float2 size, float t, int scene) {
             col += lc * smoothstep(r, r * .55, distance(p, c * size)) * (.42 + .3 * hash11(fi * 8.8));
         }
     }
-    return col * (scene == 1 ? .62 : 1.0);
+    col = mix(float3(dot(col, float3(.3, .59, .11))), col, 1.35);
+    return col * (scene == 1 ? .85 : 1.45);
 }
 
 float ridged(float2 p) { return 1.0 - abs(2.0 * vnoise(p) - 1.0); }
@@ -59,13 +60,17 @@ fragment float4 frostFrag(VOut in [[stage_in]], constant FrostU& U [[buffer(0)]]
     float my = mask.sample(lin, uv + float2(0, e.y)).r - mask.sample(lin, uv - float2(0, e.y)).r;
 
     // crystalline growth: frost closes in first along the ridges of an ice-fern pattern
-    float2 w2 = float2(vnoise(p * .02) - .5, vnoise(p * .02 + 9.0) - .5) * 46.0;
+    float2 w2 = float2(vnoise(p * .02) - .5, vnoise(p * .02 + 9.0) - .5) * 16.0;
     float2 q = p + w2 + (vnoise(p * .09) - .5) * 9.0;
     float fern = ridged(q * float2(.05, .09)) * .45 + ridged(q * float2(.11, .17) + 7.0) * .3 + ridged(q * .32 + 3.0) * .25;
     fern = pow(clamp(fern, 0.0, 1.0), 1.7) * 1.5;
+    float vein = pow(ridged(q * float2(.10, .22) + w2 * .015), 6.0) + .6 * pow(ridged(q * float2(.23, .09) + 4.0), 8.0);
+    float grain = hash21(floor(p * 1.5)) * .5 + .5 * vnoise(p * .8);
+    fern = clamp(fern * .9 + vein * .3, 0.0, 1.4);
     float cover = smoothstep(.34, .66, m + (fern - .5) * .55);
     float level = U.a.x;                       // frost thickness
-    float frost = cover * level;
+    float rim = smoothstep(.15, .85, length((uv - float2(.5, .45)) * float2(1.7, 1.0)));
+    float frost = cover * level * (.38 + .72 * rim);
 
     // what you see through the glass: sharp where clear (slightly refracted at the edges), soft where frosted
     float2 refr = float2(mx, my) * 7.0;
@@ -77,13 +82,14 @@ fragment float4 frostFrag(VOut in [[stage_in]], constant FrostU& U [[buffer(0)]]
         soft += frostScene(p + float2(cos(a), sin(a)) * blur * (.5 + .5 * float(i % 3) * .5), size, t, scene);
     }
     soft = (soft / 8.0 + frostScene(p, size, t, scene)) * .5;
-    float3 scenec = mix(sharp, soft * 1.3, smoothstep(0.0, .55, frost));
+    float3 scenec = mix(sharp, soft * 1.5, smoothstep(0.0, .55, frost));
 
     // frost body: cool white, brighter on the crystal ridges, with fine sparkle
     float3 ice = mix(float3(.60, .70, .80), float3(.93, .97, 1.0), fern);
     float lightTL = .75 + .25 * dot(normalize(float2(-1, -1)), normalize(float2(mx, my) + 1e-4)) * min(1.0, length(float2(mx, my)) * 12.0);
-    float amount = frost * (.58 + .34 * fern);
-    float3 col = mix(scenec * (1.0 - .2 * frost), ice * lightTL * (.42 + .9 * length(scenec)), clamp(amount, 0.0, .9));
+    float amount = frost * (.30 + .30 * fern + .12 * grain);
+    float3 col = mix(scenec * (1.0 - .1 * frost), ice * lightTL * (.34 + 1.0 * length(scenec)), clamp(amount, 0.0, .72));
+    col += float3(.9, .96, 1.0) * vein * frost * (.10 + .3 * length(scenec));
     float glint = step(.9965, hash21(floor(p * .9) + floor(t * .6))) * frost;
     col += float3(1.0, .98, .95) * glint * .8;
 
