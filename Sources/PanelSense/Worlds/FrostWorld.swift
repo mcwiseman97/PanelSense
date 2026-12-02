@@ -299,7 +299,7 @@ final class FrostView: MetalSurfaceView, WorldView {
         for j in 1..<(gh - 1) { for i in 1..<(gw - 1) {
             let k = j * gw + i
             let n = (mask[k - 1] + mask[k + 1] + mask[k - gw] + mask[k + gw]) * 0.25
-            tmp[k] = min(1, mask[k] + fdt * rate * calm * (0.12 + 1.3 * n * n) * (1 - mask[k] * 0.4))
+            tmp[k] = min(0.94, mask[k] + fdt * rate * calm * (0.12 + 1.3 * n * n) * (1 - mask[k] * 0.4))
         } }
         for j in 1..<(gh - 1) { for i in 1..<(gw - 1) { mask[j * gw + i] = tmp[j * gw + i] } }
         mask.withUnsafeBytes { tex.replace(region: MTLRegionMake2D(0, 0, gw, gh), mipmapLevel: 0, withBytes: $0.baseAddress!, bytesPerRow: gw * 4) }
