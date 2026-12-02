@@ -8,7 +8,7 @@ struct PanelRootView: View {
 
     private var hint: String {
         if model.current == .sand { return (SandTool(rawValue: settings.string(.sand, "tool", default: "rake")) ?? .rake).hint }
-        if model.current == .clay { return (ClayTool(rawValue: settings.string(.clay, "tool", default: "thumb")) ?? .thumb).hint }
+        if model.current == .clay { return (ClayTool(rawValue: settings.string(.clay, "tool", default: "auto")) ?? .auto).hint }
         return model.current.hint
     }
 
@@ -186,6 +186,21 @@ struct SandToolPicker: View {
                 .accessibilityLabel(t.title)
                 .accessibilityAddTraits(on ? .isSelected : [])
             }
+            Rectangle().fill(.white.opacity(0.22)).frame(width: 0.5, height: 16).padding(.horizontal, 3)
+            let wheelOn = settings.string(.clay, "wheel", default: "off") == "on"
+            Button {
+                withAnimation(.spring(response: 0.3, dampingFraction: 0.82)) { settings.set(.clay, "wheel", wheelOn ? "off" : "on") }
+                Haptics.shared.playUI(.levelChange); onChange()
+            } label: {
+                Image(systemName: "arrow.triangle.2.circlepath").font(.system(size: 12, weight: .medium))
+                    .foregroundStyle(.white.opacity(wheelOn ? 1 : 0.62))
+                    .frame(width: 34, height: 28)
+                    .background { if wheelOn { Capsule().fill(.white.opacity(0.24)) } }
+                    .contentShape(Capsule())
+            }
+            .buttonStyle(PressStyle())
+            .accessibilityLabel("Potter's wheel")
+            .accessibilityAddTraits(wheelOn ? .isSelected : [])
         }
         .padding(3)
         .background(Glass().clipShape(Capsule()))
@@ -202,7 +217,7 @@ struct ClayToolPicker: View {
     var onChange: () -> Void
     @Environment(\.colorSchemeContrast) private var contrast
     @Namespace private var ns
-    private var current: ClayTool { ClayTool(rawValue: settings.string(.clay, "tool", default: "thumb")) ?? .thumb }
+    private var current: ClayTool { ClayTool(rawValue: settings.string(.clay, "tool", default: "auto")) ?? .auto }
     var body: some View {
         HStack(spacing: 1) {
             ForEach(ClayTool.allCases) { t in
@@ -221,6 +236,21 @@ struct ClayToolPicker: View {
                 .accessibilityLabel(t.title)
                 .accessibilityAddTraits(on ? .isSelected : [])
             }
+            Rectangle().fill(.white.opacity(0.22)).frame(width: 0.5, height: 16).padding(.horizontal, 3)
+            let wheelOn = settings.string(.clay, "wheel", default: "off") == "on"
+            Button {
+                withAnimation(.spring(response: 0.3, dampingFraction: 0.82)) { settings.set(.clay, "wheel", wheelOn ? "off" : "on") }
+                Haptics.shared.playUI(.levelChange); onChange()
+            } label: {
+                Image(systemName: "arrow.triangle.2.circlepath").font(.system(size: 12, weight: .medium))
+                    .foregroundStyle(.white.opacity(wheelOn ? 1 : 0.62))
+                    .frame(width: 34, height: 28)
+                    .background { if wheelOn { Capsule().fill(.white.opacity(0.24)) } }
+                    .contentShape(Capsule())
+            }
+            .buttonStyle(PressStyle())
+            .accessibilityLabel("Potter's wheel")
+            .accessibilityAddTraits(wheelOn ? .isSelected : [])
         }
         .padding(3)
         .background(Glass().clipShape(Capsule()))

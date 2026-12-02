@@ -189,9 +189,11 @@ enum WorldOptions {
             OptionSpec(key: "spring", title: "Springs back", control: .segmented([Choice(value: "slow", label: "Slowly"), Choice(value: "medium", label: "Steadily"), Choice(value: "quick", label: "Quickly")]), defaultString: "slow", half: true),
             volume("Volume")]
         case .clay: return [
-            OptionSpec(key: "tool", title: "Tool", control: .swatches([
+            OptionSpec(key: "tool", title: "Hands", control: .swatches([
+                Choice(value: "auto", label: "Natural", swatch: "grad.b86a44-7a3a22.hand.tap.fill"),
                 Choice(value: "thumb", label: "Thumb", swatch: "grad.b86a44-7a3a22.hand.point.up.left.fill"), Choice(value: "palm", label: "Palm", swatch: "grad.b86a44-7a3a22.hand.raised.fill"),
-                Choice(value: "wire", label: "Wire", swatch: "grad.b86a44-7a3a22.scissors")]), defaultString: "thumb"),
+                Choice(value: "wire", label: "Wire", swatch: "grad.b86a44-7a3a22.scissors")]), defaultString: "auto"),
+            OptionSpec(key: "wheel", title: "Potter's wheel", control: .segmented([Choice(value: "off", label: "Off"), Choice(value: "on", label: "On")]), defaultString: "off"),
             OptionSpec(key: "clay", title: "Clay", control: .swatches([
                 Choice(value: "terracotta", label: "Terracotta", swatch: "grad.d98a62-9e4a2c"), Choice(value: "stoneware", label: "Stoneware", swatch: "grad.b4b4b8-6e6e74"),
                 Choice(value: "porcelain", label: "Porcelain", swatch: "grad.f6f0e6-cfc6b6"), Choice(value: "dark", label: "Dark clay", swatch: "grad.5a382c-2a1a14")]), defaultString: "terracotta"),

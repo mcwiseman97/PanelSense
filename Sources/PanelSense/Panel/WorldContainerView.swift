@@ -148,7 +148,7 @@ final class WorldContainerView: NSView {
             // a long, still press opens the menu (not on Sand, where holding still before raking is normal)
             longPress?.invalidate()
             pressOrigin = convert(e.locationInWindow, from: nil)
-            if model?.current != .sand {
+            if model?.current != .sand && model?.current != .clay {
                 longPress = Timer.scheduledTimer(withTimeInterval: 0.9, repeats: false) { [weak self] _ in
                     MainActor.assumeIsolated {
                         guard let self, self.isDown else { return }
