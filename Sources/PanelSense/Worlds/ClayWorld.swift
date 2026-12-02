@@ -26,8 +26,21 @@ fragment float4 clayFrag(VOut in [[stage_in]], constant ClayU& U [[buffer(0)]], 
     float2 uv = in.uv, p = uv * size;
     float2 e = 1.0 / U.dims.xy;
     float h0 = hTex.sample(lin, uv).r;
-    float hx = hTex.sample(lin, uv + float2(e.x, 0)).r - hTex.sample(lin, uv - float2(e.x, 0)).r;
-    float hy = hTex.sample(lin, uv + float2(0, e.y)).r - hTex.sample(lin, uv - float2(0, e.y)).r;
+    float hx = max(hTex.sample(lin, uv + float2(e.x, 0)).r, -3.0) - max(hTex.sample(lin, uv - float2(e.x, 0)).r, -3.0);
+    float hy = max(hTex.sample(lin, uv + float2(0, e.y)).r, -3.0) - max(hTex.sample(lin, uv - float2(0, e.y)).r, -3.0);
+    h0 = max(h0, -3.0) * step(-50.0, h0) + h0 * (1.0 - step(-50.0, h0));
+    float onClay = smoothstep(-60.0, -30.0, h0);
+    if (onClay < .5) {
+        // the plaster bat under the clay: a pale, slightly gritty surface lit from the window, with the clay's soft shadow on it
+        float2 L2 = normalize(float2(-.46, -.56));
+        float cover = 0.0;
+        for (int i = 1; i <= 14; i++) { float2 q = uv - L2 * float(i) * 3.2 / size; cover += smoothstep(-60.0, -30.0, hTex.sample(lin, q).r) * (1.0 - float(i) / 15.0); }
+        float3 bat = float3(.62, .58, .52) * (.85 + .3 * fbm(p * .05)) * (.9 + .12 * (vnoise(p * 1.3) - .5));
+        bat *= .50 + .75 * smoothstep(1.1, .0, length((uv - float2(.3, .2)) * float2(1.1, .8)));
+        bat *= 1.0 - .55 * clamp(cover / 6.0, 0.0, 1.0);
+        bat *= .65 + .35 * smoothstep(1.2, .3, length((uv - .5) * float2(1.5, 1.0)));
+        return float4(bat / (1.0 + bat * .12), 1.0);
+    }
     // fine surface texture: tiny pits and grain in the clay body
     float grain = (fbm(p * .55) - .5) * .35 + (vnoise(p * 1.7) - .5) * .12;
     float pit = smoothstep(.93, 1.0, vnoise(p * .21 + 4.0)) * .5;
@@ -103,7 +116,14 @@ final class ClayView: MetalSurfaceView, WorldView {
         size = s
         gw = Int(s.width); gh = Int(s.height)
         h = [Float](repeating: 0, count: gw * gh)
-        for y in 0..<gh { for x in 0..<gw { h[y * gw + x] = (SandField.vnoise(Float(x) / 140, Float(y) / 140) - 0.5) * 1.4 + (SandField.vnoise(Float(x) / 37, Float(y) / 37) - 0.5) * 0.25 } }
+        // a rounded lump of clay on a plaster bat: a superellipse dome, so it is lovely before it is ever touched
+        let ax = Float(gw) * 0.42, ay = Float(gh) * 0.29, cx = Float(gw) / 2, cy = Float(gh) * 0.46
+        for y in 0..<gh { for x in 0..<gw {
+            let nx = (Float(x) - cx) / ax, ny = (Float(y) - cy) / ay
+            let sr = powf(powf(abs(nx), 3.2) + powf(abs(ny), 3.2), 1.0 / 3.2)
+            let detail = (SandField.vnoise(Float(x) / 60, Float(y) / 60) - 0.5) * 1.6 + (SandField.vnoise(Float(x) / 19, Float(y) / 19) - 0.5) * 0.35
+            h[y * gw + x] = sr < 1 ? 15 * sqrtf(max(1 - sr * sr, 0)) + detail * min(1, (1 - sr) * 6) : -100
+        } }
         let d = MTLTextureDescriptor.texture2DDescriptor(pixelFormat: .r32Float, width: gw, height: gh, mipmapped: false)
         d.usage = .shaderRead
         let t = core.device.makeTexture(descriptor: d)!

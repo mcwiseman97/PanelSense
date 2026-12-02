@@ -45,18 +45,28 @@ fragment float4 paperFrag(OO in [[stage_in]], constant OU& U [[buffer(0)]]) {
     float3 L = normalize(float3(-.46, -.56, .69));
     // the polygon's tilt (from the fold angle) drives the lighting
     float tilt = clamp(abs(in.nz), 0.0, 1.0);
-    float diff = mix(.30, .95, pow(tilt, 1.0)) * (.45 + .55 * dot(n, L) / .69);
+    // a sheet is never perfectly flat: it sags and ripples gently, which shows as soft gradients across the surface
+    float sag = (fbm(p * .012 + in.seed * 1.7) - .5) * .9 + (vnoise(p * .03 + in.seed) - .5) * .25;
+    float3 ns = normalize(float3(-sag * 1.4 + crinkle * 5.0, sag * 1.1 + crinkle * 3.4, 1.0));
+    float diff = mix(.30, .95, pow(tilt, 1.0)) * (.40 + .60 * dot(ns, L) / .69);
     float3 col = base * (.42 + .62 * diff);
     // fine edge darkening, and a soft transmission glow where the paper is tilted toward the light
     col *= 1.0 - .10 * smoothstep(.88, 1.0, 1.0 - in.edge);
     col += base * .05 * (1.0 - tilt);
+    col += float3(1.0, .97, .92) * pow(max(dot(reflect(-L, ns), float3(0, 0, 1)), 0.0), 40.0) * .06;     // faint satin sheen
+    col += base * float3(1.0, .75, .55) * .10 * smoothstep(.0, .12, in.edge) * (1.0 - smoothstep(.12, .3, in.edge));   // light shining through the thin edge
     col += (hash21(in.pos.xy) - .5) / 255.0;
     return float4(col, 1.0);
 }
 fragment float4 origBgFrag(VOut in [[stage_in]], constant OU& U [[buffer(0)]]) {
     float2 p = in.uv * U.view.xy;
-    float3 col = mix(float3(.22, .20, .19), float3(.12, .11, .11), smoothstep(.0, 1.0, length((in.uv - float2(.4, .35)) * float2(1.2, .8))));
-    col *= .9 + .1 * fbm(p * .01);
+    // a linen-topped desk lit from a window at the upper left: warm weave, soft light pool, deep vignette
+    float2 w = float2(vnoise(p * float2(1.2, .08)), vnoise(p * float2(.08, 1.2)));
+    float weave = .5 * w.x + .5 * w.y;
+    float3 linen = mix(float3(.30, .25, .20), float3(.52, .45, .37), weave) * (.85 + .3 * fbm(p * .02));
+    float pool = smoothstep(1.0, .0, length((in.uv - float2(.30, .22)) * float2(1.1, .75)));
+    float3 col = linen * (.30 + 1.15 * pool);
+    col *= .55 + .45 * smoothstep(1.25, .35, length((in.uv - .5) * float2(1.5, 1.0)));
     col += (hash21(in.pos.xy) - .5) / 255.0;
     return float4(col, 1.0);
 }
@@ -121,7 +131,7 @@ final class OrigamiView: MetalSurfaceView, WorldView {
     private func reset() {
         guard size.width > 10 else { return }
         let c = SIMD2<Float>(Float(size.width) / 2, Float(size.height) * 0.44)
-        let h: Float = min(Float(size.width) * 0.36, 130)
+        let h: Float = min(Float(size.width) * 0.40, 150)
         base = [Poly(v: [c + SIMD2(-h, -h), c + SIMD2(h, -h), c + SIMD2(h, h), c + SIMD2(-h, h)], flip: false, seed: Float.random(in: 0...20))]
         history = []; active = nil; theta = 0; phase = .idle
         // start with a turned-down corner so the reverse side is on show straight away

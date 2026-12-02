@@ -63,6 +63,32 @@ fragment float4 furFrag(VOut in [[stage_in]], constant FurU& U [[buffer(0)]], te
         float cell = hash21(floor(p / 9.0));
         col += float3(.5, .6, .2) * step(.985, cell) * smoothstep(.22, .0, length(fract(p / 9.0) - .5)) * .5;
     }
+    // mounds: large soft hills lit from the top left, with dark crevices between them (macro depth)
+    float h0 = fbm(p * .012 + 40.0), hx = fbm((p + float2(6, 0)) * .012 + 40.0), hy = fbm((p + float2(0, 6)) * .012 + 40.0);
+    float2 hg = float2(hx - h0, hy - h0) * 14.0;
+    float hill = clamp(.62 + dot(-hg, normalize(float2(-.6, -.8))) * 1.8, .25, 1.4);
+    col *= mix(.55, 1.25, smoothstep(.2, 1.3, hill));
+    col *= .68 + .5 * smoothstep(.25, .75, h0);
+    col = mix(col, col * float3(1.12, 1.05, .78), smoothstep(.55, .85, fbm(p * .02 + 70.0)) * (surf == 0 ? .55 : .2));      // sun-warmed patches
+    // dew: tiny spherical lenses on the strands, each with a bright catch-light and a shadow
+    {
+        float cs2 = surf == 0 ? 17.0 : 26.0;
+        float2 cell = floor(p / cs2), fc = fract(p / cs2) - .5;
+        float2 off = (hash22(cell + 91.0) - .5) * .5;
+        float2 dq = (fc - off) * cs2;
+        float rr = 1.9 + 3.4 * hash21(cell + 13.0);
+        float on = step(surf == 0 ? .62 : .84, hash21(cell + 5.0)) * (1.0 - press);
+        float dr = length(dq) / rr;
+        if (on > 0.0 && dr < 1.25) {
+            float3 n = float3(dq / rr, sqrt(max(1.0 - dr * dr, 0.0)));
+            float3 lens = col * 1.5 + U.tip.rgb * .12;
+            float hl = pow(max(dot(n, normalize(float3(-.5, -.6, .65) + float3(0, 0, 1))), 0.0), 40.0);
+            float rim = pow(1.0 - n.z, 2.0);
+            float3 dc = lens * (.55 + .5 * smoothstep(-.8, .6, -n.x - n.y)) + float3(1.0) * hl * 1.6 + float3(.8, .95, 1.0) * rim * .25;
+            col *= 1.0 - .45 * smoothstep(1.25, .8, length((dq - float2(1.5, 2.2)) / rr)) * step(1.0, dr);
+            col = mix(col, dc, smoothstep(1.0, .88, dr) * on);
+        }
+    }
     float2 vc = uv - .5;
     col *= .55 + .45 * smoothstep(1.15, .25, length(vc * float2(1.5, 1.0)));      // soft depth-of-field falloff to the edges
     col += (hash21(in.pos.xy + t) - .5) / 255.0;
