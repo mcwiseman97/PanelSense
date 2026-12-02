@@ -5,8 +5,8 @@ import QuartzCore
 
 private let origamiSrc = MetalCore.common + """
 struct OU { float4 view; float4 front; float4 back; float4 mat; };   // mat: fibre amount, 0,0,time
-struct OV { float4 a; float4 b; };                                   // a: x,y,z,edge   b: face, nz, seed, 0
-struct OO { float4 pos [[position]]; float edge; float face; float nz; float seed; float2 wp; float z; };
+struct OV { float4 a; float4 b; float4 c; };                         // a: x,y,z,edge   b: face, seed, 0, 0   c: normal
+struct OO { float4 pos [[position]]; float edge; float face; float3 N; float seed; float2 wp; float z; };
 
 vertex OO origVert(uint vid [[vertex_id]], constant OV* v [[buffer(0)]], constant OU& U [[buffer(1)]]) {
     OV a = v[vid];
@@ -17,7 +17,7 @@ vertex OO origVert(uint vid [[vertex_id]], constant OV* v [[buffer(0)]], constan
     p = c + (p - c) * (1.0 + z / 1400.0) + float2(-z * .10, -z * .14);
     OO o;
     o.pos = float4(p.x / U.view.x * 2.0 - 1.0, 1.0 - p.y / U.view.y * 2.0, 0, 1);
-    o.edge = a.a.w; o.face = a.b.x; o.nz = a.b.y; o.seed = a.b.z; o.wp = a.a.xy; o.z = z;
+    o.edge = a.a.w; o.face = a.b.x; o.N = a.c.xyz; o.seed = a.b.y; o.wp = a.a.xy; o.z = z;
     return o;
 }
 vertex OO shadowVert(uint vid [[vertex_id]], constant OV* v [[buffer(0)]], constant OU& U [[buffer(1)]]) {
@@ -25,7 +25,7 @@ vertex OO shadowVert(uint vid [[vertex_id]], constant OV* v [[buffer(0)]], const
     float2 p = a.a.xy + float2(3.0 + a.a.z * .30, 5.0 + a.a.z * .42);
     OO o;
     o.pos = float4(p.x / U.view.x * 2.0 - 1.0, 1.0 - p.y / U.view.y * 2.0, 0, 1);
-    o.edge = a.a.w; o.face = 0; o.nz = 1; o.seed = a.b.z; o.wp = p; o.z = a.a.z;
+    o.edge = a.a.w; o.face = 0; o.N = float3(0, 0, 1); o.seed = a.b.y; o.wp = p; o.z = a.a.z;
     return o;
 }
 fragment float4 shadowFrag(OO in [[stage_in]]) {
@@ -41,18 +41,22 @@ fragment float4 paperFrag(OO in [[stage_in]], constant OU& U [[buffer(0)]]) {
     float tooth = vnoise(p * 1.7 + in.seed * 3.0);
     base *= 1.0 + (fib - .5) * .30 * U.mat.x + (tooth - .5) * .14 * U.mat.x;
     float crinkle = (fbm(p * .08 + in.seed) - .5) * U.mat.y + (fbm(p * .35 + in.seed * 2.0) - .5) * U.mat.y * .5;
-    float3 n = normalize(float3(crinkle * 5.0, crinkle * 3.4, 1.0));
     float3 L = normalize(float3(-.46, -.56, .69));
-    // the polygon's tilt (from the fold angle) drives the lighting
-    float tilt = clamp(abs(in.nz), 0.0, 1.0);
+    float3 Nv = normalize(in.N);
+    float3 n = Nv;
+    float tilt = clamp(Nv.z, 0.0, 1.0);
     // a sheet is never perfectly flat: it sags and ripples gently, which shows as soft gradients across the surface
     float sag = (fbm(p * .012 + in.seed * 1.7) - .5) * .9 + (vnoise(p * .03 + in.seed) - .5) * .25;
-    float3 ns = normalize(float3(-sag * 1.4 + crinkle * 5.0, sag * 1.1 + crinkle * 3.4, 1.0));
-    float diff = mix(.30, .95, pow(tilt, 1.0)) * (.40 + .60 * dot(ns, L) / .69);
+    float3 ns = normalize(Nv + float3(-sag * 1.4 + crinkle * 5.0, sag * 1.1 + crinkle * 3.4, 0.0));
+    float diff = mix(.55, 1.0, pow(tilt, 1.0)) * (.28 + .72 * clamp(dot(ns, L) / .69, 0.0, 1.4));
     float3 col = base * (.42 + .62 * diff);
     // fine edge darkening, and a soft transmission glow where the paper is tilted toward the light
     col *= 1.0 - .10 * smoothstep(.88, 1.0, 1.0 - in.edge);
     col += base * .05 * (1.0 - tilt);
+    // thin paper glows where it turns away from the light: the light shines through the bend
+    col += base * float3(1.0, .70, .46) * (1.0 - tilt) * smoothstep(.55, -.2, dot(Nv, L)) * .55;
+    // a faint crease line where the paper has been folded flat before
+    col *= 1.0 - .10 * smoothstep(.04, .0, abs(in.edge - .5)) * 0.0;
     col += float3(1.0, .97, .92) * pow(max(dot(reflect(-L, ns), float3(0, 0, 1)), 0.0), 40.0) * .06;     // faint satin sheen
     col += base * float3(1.0, .75, .55) * .10 * smoothstep(.0, .12, in.edge) * (1.0 - smoothstep(.12, .3, in.edge));   // light shining through the thin edge
     col += (hash21(in.pos.xy) - .5) / 255.0;
@@ -90,6 +94,8 @@ final class OrigamiView: MetalSurfaceView, WorldView {
     private var history: [(polys: [Poly], line: FoldLine)] = []
     private var active: FoldLine?
     private var theta: Float = 0, targetTheta: Float = 0
+    private var bendR: Float = 16
+    private var smoothL: Float = 0
     private var phase: Phase = .idle
     private enum Phase { case idle, dragging, settling(commit: Bool), unfolding }
     private var grab: SIMD2<Float> = .zero
@@ -112,7 +118,7 @@ final class OrigamiView: MetalSurfaceView, WorldView {
         bgPSO = core.pipeline(lib, vertex: "fsVertex", fragment: "origBgFrag")
         paperPSO = core.pipeline(lib, vertex: "origVert", fragment: "paperFrag", premultiplied: false)
         shadowPSO = core.pipeline(lib, vertex: "shadowVert", fragment: "shadowFrag", premultiplied: true)
-        vbuf = core.device.makeBuffer(length: vcap * 32, options: .storageModeShared)!
+        vbuf = core.device.makeBuffer(length: vcap * 48, options: .storageModeShared)!
         super.init(frame: .zero)
         reloadOptions()
     }
@@ -211,44 +217,67 @@ final class OrigamiView: MetalSurfaceView, WorldView {
 
     // MARK: Pointer
 
+    /// Cylinder-bend fold model. The hand pulls the grabbed point a distance L along the drag. The crease sits qg from the grab,
+    /// perpendicular to the drag, and the paper beyond it curls around a cylinder of radius R through angle theta.
+    private func lOf(_ th: Float, _ qg: Float, _ R: Float) -> Float { qg * (1 - cosf(th)) - R * sinf(th) + th * R * cosf(th) }
+    private func solveFold(L: Float, R: Float) -> (theta: Float, qg: Float) {
+        let qmin: Float = 34
+        let full = 2 * qmin - Float.pi * R
+        if L >= full { return (.pi, (L + Float.pi * R) / 2) }
+        var lo: Float = 0, hi: Float = .pi
+        for _ in 0..<24 { let m = (lo + hi) / 2; if lOf(m, qmin, R) < L { lo = m } else { hi = m } }
+        return ((lo + hi) / 2, qmin)
+    }
+
+    private func updateFold(to p: SIMD2<Float>) {
+        let d = p - grab
+        let L = simd_length(d)
+        guard L > 7 else { active = nil; theta = 0; return }
+        let dir = d / L
+        let (th, qg) = solveFold(L: L, R: bendR)
+        let l = FoldLine(p: grab + dir * qg, n: -dir)
+        var movedN = 0, stayN = 0
+        for poly in base { let (s, m) = split(poly.v, l); stayN += s.isEmpty ? 0 : 1; movedN += m.isEmpty ? 0 : 1 }
+        if movedN > 0 && stayN > 0 { active = l; theta = th; targetTheta = th }
+        else if movedN == 0 || stayN == 0 { active = nil; theta = 0 }
+    }
+
     func pointer(_ e: PointerEvent) {
         guard size.width > 10 else { return }
         let p = SIMD2<Float>(Float(e.location.x), Float(e.location.y))
         switch e.phase {
         case .down:
             downPoint = p; grab = p; moved = 0; crossedHalf = false
-            if case .idle = phase, base.contains(where: { contains(p, $0.v) || $0.v.contains(where: { simd_length($0 - p) < 56 }) }), let l = chooseFold(at: p) {
-                // make sure the fold really moves part of the paper and leaves part behind
-                var movedArea = 0, stayArea = 0
-                for poly in base { let (s, m) = split(poly.v, l); stayArea += s.isEmpty ? 0 : 1; movedArea += m.isEmpty ? 0 : 1 }
-                if movedArea > 0 && stayArea > 0 { active = l; phase = .dragging; theta = 0; targetTheta = 0 }
+            if case .idle = phase, base.contains(where: { contains(p, $0.v) || $0.v.contains(where: { simd_length($0 - p) < 56 }) }) {
+                phase = .dragging; active = nil; theta = 0; targetTheta = 0; bendR = 16
             }
         case .dragged:
-            moved += simd_length(p - downPoint) * 0.0
-            if case .dragging = phase, let l = active {
-                let a = max(simd_dot(grab - l.p, l.n), 1)
-                let progress = max(0, min(1, simd_dot(p - grab, -l.n) / (2 * a)))
-                targetTheta = progress * .pi
+            if case .dragging = phase {
+                updateFold(to: p)
+                crinkleDrag()
             }
             if simd_length(p - downPoint) > 6 { moved = 10 }
         case .up, .exited:
             if case .dragging = phase {
-                if moved < 6 {
-                    // a tap: cancel and unfold the last fold instead
+                if moved < 6 || active == nil {
                     active = nil; phase = .idle; theta = 0; targetTheta = 0
-                    unfoldLast()
+                    if moved < 6 { unfoldLast() }
                 } else {
-                    phase = .settling(commit: targetTheta > .pi * 0.42)
-                    targetTheta = targetTheta > .pi * 0.42 ? .pi : 0
+                    let commit = theta > .pi * 0.40
+                    phase = .settling(commit: commit)
+                    targetTheta = commit ? .pi : 0
                 }
             } else if case .idle = phase, moved < 6, e.phase == .up { unfoldLast() }
         default: break
         }
     }
 
+    private var lastCrinkleTheta: Float = 0
+    private func crinkleDrag() { if abs(theta - lastCrinkleTheta) > 0.35 { lastCrinkleTheta = theta; crinkle(0.25) } }
+
     private func unfoldLast() {
         guard case .idle = phase, let last = history.popLast() else { return }
-        base = last.polys; active = last.line; theta = .pi; targetTheta = 0; phase = .unfolding
+        base = last.polys; active = last.line; theta = .pi; targetTheta = 0; bendR = 1; phase = .unfolding
         crinkle(0.5)
         Haptics.shared.play(.levelChange)
     }
@@ -290,14 +319,16 @@ final class OrigamiView: MetalSurfaceView, WorldView {
         case .dragging: theta += (targetTheta - theta) * min(1, fdt * 22)
         case .settling(let commit):
             theta += (targetTheta - theta) * min(1, fdt * 9)
-            if abs(targetTheta - theta) < 0.01 {
+            bendR += ((commit ? 1.0 : 16.0) - bendR) * min(1, fdt * 10)       // a committed fold tightens to a crisp crease
+            if abs(targetTheta - theta) < 0.02 {
                 theta = targetTheta
                 if commit, let l = active { history.append((base, l)); base = apply(l, to: base); crinkle(1.0); Haptics.shared.play(.levelChange) }
-                active = nil; theta = 0; phase = .idle
+                active = nil; theta = 0; phase = .idle; bendR = 16
             }
         case .unfolding:
             theta += (targetTheta - theta) * min(1, fdt * 7)
-            if theta < 0.01 { theta = 0; active = nil; phase = .idle }
+            bendR += (16.0 - bendR) * min(1, fdt * 7)
+            if theta < 0.01 { theta = 0; active = nil; phase = .idle; bendR = 16 }
         case .idle: break
         }
         let dTheta = abs(theta - prev) / max(fdt, 0.001)
@@ -307,46 +338,72 @@ final class OrigamiView: MetalSurfaceView, WorldView {
         Synth.shared.bed(1, gain: rustle * 0.02, cutoff: 900, q: 0.5, type: 1, send: 0.05)
 
         // build triangles for every layer: a fan around each polygon's centre, rotated about the fold line where it moves
-        struct Draw { var verts: [SIMD3<Float>]; var face: Float; var nz: Float; var seed: Float; var zmean: Float; var order: Int }
+        struct Draw { var verts: [SIMD3<Float>]; var norms: [SIMD3<Float>]; var faces: [Float]; var seed: Float; var zmean: Float; var order: Int }
         var draws: [Draw] = []
-        let sinT = sinf(theta), cosT = cosf(theta)
+        let flatN = SIMD3<Float>(0, 0, 1)
         for (idx, poly) in base.enumerated() {
-            if let l = active {
-                let (s, m) = split(poly.v, l)
-                if !s.isEmpty { draws.append(Draw(verts: s.map { SIMD3($0.x, $0.y, 0) }, face: poly.flip ? 1 : 0, nz: 1, seed: poly.seed, zmean: 0, order: idx)) }
-                if !m.isEmpty {
-                    let vs = m.map { v -> SIMD3<Float> in
-                        let q = simd_dot(v - l.p, l.n)
-                        let t2 = (v - l.p) - q * l.n
-                        let pos = l.p + t2 + q * cosT * l.n
-                        return SIMD3(pos.x, pos.y, q * sinT)
-                    }
-                    let nzv = cosT
-                    let flipFace = nzv < 0
-                    let zm = vs.reduce(0) { $0 + $1.z } / Float(vs.count)
-                    draws.append(Draw(verts: vs, face: (poly.flip != flipFace) ? 1 : 0, nz: abs(nzv) * 0.85 + 0.15 * (1 - abs(sinT)) + (sinT > 0 ? 0 : 0), seed: poly.seed, zmean: zm + 1000, order: idx))
+            guard let l = active else {
+                draws.append(Draw(verts: poly.v.map { SIMD3($0.x, $0.y, 0) }, norms: poly.v.map { _ in flatN }, faces: poly.v.map { _ in poly.flip ? 1 : 0 }, seed: poly.seed, zmean: 0, order: idx))
+                continue
+            }
+            let (s0, m0) = split(poly.v, l)
+            if !s0.isEmpty { draws.append(Draw(verts: s0.map { SIMD3($0.x, $0.y, 0) }, norms: s0.map { _ in flatN }, faces: s0.map { _ in poly.flip ? 1 : 0 }, seed: poly.seed, zmean: 0, order: idx)) }
+            if m0.isEmpty { continue }
+            // slice the moving part into thin strips parallel to the crease so the bend is a real curve
+            let R = max(bendR, 0.6)
+            let arc = theta * R
+            var slabs: [[SIMD2<Float>]] = []
+            var rest = m0
+            var k = 1
+            while Float(k) * 3 < arc && k < 40 {
+                let cut = FoldLine(p: l.p + l.n * (Float(k) * 3), n: l.n)
+                let (a1, b1) = split(rest, cut)
+                if !a1.isEmpty { slabs.append(a1) }
+                rest = b1
+                if rest.isEmpty { break }
+                k += 1
+            }
+            if !rest.isEmpty { slabs.append(rest) }
+            for sl in slabs {
+                var vs: [SIMD3<Float>] = [], ns: [SIMD3<Float>] = [], fs: [Float] = []
+                for v in sl {
+                    let q = max(0, simd_dot(v - l.p, l.n))
+                    let t2 = (v - l.p) - q * l.n
+                    var sOff: Float, z: Float, phi: Float
+                    if q <= arc { phi = q / R; sOff = R * sinf(phi); z = R * (1 - cosf(phi)) }
+                    else { phi = theta; sOff = R * sinf(theta) + (q - arc) * cosf(theta); z = R * (1 - cosf(theta)) + (q - arc) * sinf(theta) }
+                    let pos = l.p + t2 + sOff * l.n
+                    vs.append(SIMD3(pos.x, pos.y, z))
+                    let nn = SIMD3<Float>(-sinf(phi) * l.n.x, -sinf(phi) * l.n.y, cosf(phi))
+                    let backSide = cosf(phi) < 0
+                    ns.append(backSide ? -nn : nn)
+                    fs.append((poly.flip != backSide) ? 1 : 0)
                 }
-            } else {
-                draws.append(Draw(verts: poly.v.map { SIMD3($0.x, $0.y, 0) }, face: poly.flip ? 1 : 0, nz: 1, seed: poly.seed, zmean: 0, order: idx))
+                let zm = vs.reduce(0) { $0 + $1.z } / Float(vs.count)
+                draws.append(Draw(verts: vs, norms: ns, faces: fs, seed: poly.seed, zmean: zm + 1000, order: idx))
             }
         }
         draws.sort { $0.zmean != $1.zmean ? $0.zmean < $1.zmean : $0.order < $1.order }
 
         // vertex buffer
-        let ptr = vbuf.contents().bindMemory(to: Float.self, capacity: vcap * 8)
+        let ptr = vbuf.contents().bindMemory(to: Float.self, capacity: vcap * 12)
         var count = 0
         var ranges: [(Int, Int)] = []
         for d in draws {
             let n = d.verts.count
             var c = SIMD3<Float>(0, 0, 0); for v in d.verts { c += v }; c /= Float(n)
+            var cn = SIMD3<Float>(0, 0, 0); for v in d.norms { cn += v }; cn = simd_normalize(cn + SIMD3(0, 0, 1e-4))
+            var cf: Float = 0; for v in d.faces { cf += v }; cf = cf / Float(n) > 0.5 ? 1 : 0
             let start = count
             for i in 0..<n {
-                let a = d.verts[i], b = d.verts[(i + 1) % n]
+                let j = (i + 1) % n
                 if count + 3 > vcap { break }
-                for (v, e) in [(a, Float(0)), (b, Float(0)), (c, Float(1))] {
-                    let o = count * 8
+                let list: [(SIMD3<Float>, Float, SIMD3<Float>, Float)] = [(d.verts[i], 0, d.norms[i], d.faces[i]), (d.verts[j], 0, d.norms[j], d.faces[j]), (c, 1, cn, cf)]
+                for (v, e, nn, fc) in list {
+                    let o = count * 12
                     ptr[o] = v.x; ptr[o + 1] = v.y; ptr[o + 2] = v.z; ptr[o + 3] = e
-                    ptr[o + 4] = d.face; ptr[o + 5] = d.nz; ptr[o + 6] = d.seed; ptr[o + 7] = 0
+                    ptr[o + 4] = fc; ptr[o + 5] = d.seed; ptr[o + 6] = 0; ptr[o + 7] = 0
+                    ptr[o + 8] = nn.x; ptr[o + 9] = nn.y; ptr[o + 10] = nn.z; ptr[o + 11] = 0
                     count += 1
                 }
             }
