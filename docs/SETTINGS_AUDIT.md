@@ -52,9 +52,11 @@ Note on method: a first greyscale pass read three water options as "no change". 
 
 | World | Option | Expected effect | Verified |
 |---|---|---|---|
-| Candle Flame | Candle (taper, pillar, votive) | candle shape and size | **yes** (votive 11.7; pillar and taper confirmed in crops) |
+| Candle Flame | Candle (pillar, taper, votive) | candle shape and size | **yes** (votive 11.7; pillar and taper confirmed in crops) |
 | Candle Flame | Flame (amber, gold, rose) | flame and glow colour | **yes**, subtle (gold 3.6, rose 5.2 vs noise 2.7) |
-| Candle Flame | Room (dark, dusk window, warm lights) | background | **yes** (dusk 24.6, warm lights 3.5 vs noise 1.3) |
+| Candle Flame | Room (blue-hour window, warm lights, dark) | out-of-focus background | **yes**, rebuilt (visible in unlit, lit and snuffed shots, docs/screens/candle2-*.png) |
+| Candle Flame | Wax (ivory, honey, rose, black) | wax colour and translucency | wired through the wax shader; not yet measured |
+| Candle Flame | Wax drips (on, off) | rivulets down the wax | wired |
 | Candle Flame | Draft (still, gentle, drafty) | flicker and sway | wired (scales the flicker force); motion only, not measured; the preview demo waves the cursor |
 | Candle Flame | Volume | scales fire sound | wired through the shared synth gain (same path verified for water) |
 | Window Frost | Behind the glass (city, dawn, room) | scene seen through the glass | **yes** (dawn 51, room 24 vs noise 1.1) |

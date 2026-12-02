@@ -122,6 +122,8 @@ class WaterView: MetalSurfaceView {
     /// Subclasses may force a bed type (index into the bed shader).
     var bedOverride: Int? { nil }
     var defaultClarity: Double { 0.45 }
+    /// Subclasses may adjust the lighting after a preset is applied.
+    func tweakLight(_ u: inout WaterUniforms) {}
     /// Called every frame before the water is drawn.
     func prepareFrame(_ cb: MTLCommandBuffer, dt: Double) {}
     private var reduceMotion: Bool { NSWorkspace.shared.accessibilityDisplayShouldReduceMotion }
@@ -170,6 +172,7 @@ class WaterView: MetalSurfaceView {
             u.skyTop = SIMD4(0.22, 0.20, 0.45, 1); u.skyHor = SIMD4(0.96, 0.55, 0.40, 1)
             u.tint = SIMD4(0.03, 0.10, 0.16, 0.62)
         }
+        tweakLight(&u)
         uniforms = u
     }
 

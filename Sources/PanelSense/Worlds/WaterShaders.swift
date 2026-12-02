@@ -126,32 +126,33 @@ enum WaterShaders {
     }
 
     float4 bedRockPool(float2 p) {
-        // dark wet rock with cracks, patches of sand, barnacles, mussels and the odd shell
+        // warm, colourful rock: rust and slate with pink coralline crust, green algae, golden sand, barnacles and mussels
         float h = fbm(p * .07) + .5 * fbm(p * .3);
-        float3 rock = mix(float3(.030, .028, .030), float3(.24, .20, .16), pow(fbm(p * .09 + 3.0), 1.4)) * (.55 + .9 * fbm(p * .5));
+        float3 rock = mix(float3(.10, .055, .045), float3(.42, .24, .17), pow(fbm(p * .08 + 3.0), 1.3)) * (.65 + .8 * fbm(p * .5));
+        rock = mix(rock, float3(.10, .12, .15) * (.7 + fbm(p * .6)), smoothstep(.55, .75, fbm(p * .035 + 11.0)));      // slate bands
         rock *= 1.0 - .65 * smoothstep(.035, .0, abs(fbm(p * .028 + 7.0) - .5));
+        float coral = smoothstep(.60, .72, fbm(p * .05 + 21.0));
+        rock = mix(rock, float3(.78, .34, .52) * (.7 + .5 * fbm(p * 1.4)), coral * .8);                                  // pink coralline algae
+        float algae = smoothstep(.58, .70, fbm(p * .04 + 33.0)) * (1.0 - coral);
+        rock = mix(rock, float3(.14, .46, .12) * (.6 + .7 * fbm(p * .9)), algae * .85);                                   // green algae
         float sandMask = smoothstep(.60, .66, fbm(p * .009 + 2.0));
-        float3 sand = srgb2lin(float3(.70, .62, .46)) * .8 * (.75 + .5 * fbm(p * 2.2)) * (.92 + .1 * sin(dot(p, float2(.2, .98)) * .5 + fbm(p * .04) * 6.0));
+        float3 sand = srgb2lin(float3(.86, .74, .50)) * (.78 + .5 * fbm(p * 2.2)) * (.92 + .1 * sin(dot(p, float2(.2, .98)) * .5 + fbm(p * .04) * 6.0));
         float3 col = mix(rock, sand, sandMask);
-        // barnacles: small pale cones with dark mouths
         float2 c1 = floor(p / 11.0); float2 f1 = fract(p / 11.0) - .5 + (hash22(c1) - .5) * .3;
-        float on1 = step(.80, hash21(c1 + 3.0)) * (1.0 - sandMask) * smoothstep(.65, .45, fbm(p * .025 + 5.0));
+        float on1 = step(.78, hash21(c1 + 3.0)) * (1.0 - sandMask) * smoothstep(.65, .45, fbm(p * .025 + 5.0));
         float d1 = length(f1);
-        float3 barn = float3(.58, .56, .52) * (.7 + .5 * hash21(c1 + 9.0)) * (.55 + .6 * smoothstep(.34, -.1, -(f1.x + f1.y)));
+        float3 barn = float3(.80, .76, .70) * (.7 + .5 * hash21(c1 + 9.0)) * (.55 + .6 * smoothstep(.34, -.1, -(f1.x + f1.y)));
         col = mix(col, barn, smoothstep(.36, .30, d1) * on1);
-        col = mix(col, float3(.04, .035, .03), smoothstep(.13, .09, d1) * on1);
-        // mussels: dark blue-black ovals in clusters
+        col = mix(col, float3(.05, .04, .03), smoothstep(.13, .09, d1) * on1);
         float2 c2 = floor(p / 30.0); float2 f2 = (fract(p / 30.0) - .5 + (hash22(c2 + 5.0) - .5) * .25);
         float a2 = 6.2831 * hash21(c2 + 1.0); float2 q2 = float2(cos(a2) * f2.x + sin(a2) * f2.y, -sin(a2) * f2.x + cos(a2) * f2.y);
-        float on2 = step(.74, hash21(c2 + 13.0)) * (1.0 - sandMask);
+        float on2 = step(.76, hash21(c2 + 13.0)) * (1.0 - sandMask);
         float mus = smoothstep(1.0, .8, length(q2 / float2(.34, .17)));
-        col = mix(col, float3(.025, .03, .06) * (.7 + .8 * smoothstep(.2, -.2, q2.y)), mus * on2);
-        // small stones and shells scattered on the sand
+        col = mix(col, float3(.04, .05, .12) * (.7 + .8 * smoothstep(.2, -.2, q2.y)), mus * on2);
         PebbleHit pb = pebbles(p, 52.0, .08, .08, 21.0, .5);
         if (pb.hit) col = mix(col, srgb2lin(pb.col) * (.25 + 1.0 * clamp(dot(pb.n, LGT), 0.0, 1.0)), sandMask * smoothstep(0.0, .2, pb.ao));
-        // light and shade from the surface relief
-        float shade = .78 + (dfdx(h) * LGT.x + dfdy(h) * LGT.y) * 30.0;
-        return float4(col * clamp(shade, .5, 1.3), 1);
+        float shade = .82 + (dfdx(h) * LGT.x + dfdy(h) * LGT.y) * 30.0;
+        return float4(col * clamp(shade, .55, 1.35), 1);
     }
 
     fragment float4 bedFrag(VOut in [[stage_in]], constant BedU& U [[buffer(0)]]) {

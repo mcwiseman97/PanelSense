@@ -3,7 +3,7 @@
 # Signs with a Developer ID identity if one is in the keychain (hardened runtime), otherwise ad-hoc.
 set -euo pipefail
 cd "$(dirname "$0")/.."
-./scripts/build.sh
+BUNDLE_ID=com.panelsense.app ./scripts/build.sh
 pkill -x PanelSense 2>/dev/null || true
 sleep 0.5
 rm -rf /Applications/PanelSense.app

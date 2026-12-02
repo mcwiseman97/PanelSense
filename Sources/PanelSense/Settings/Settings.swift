@@ -39,7 +39,7 @@ enum WorldID: String, CaseIterable, Identifiable, Codable {
         case .tide: "Sweep through the dark to wake the plankton."
         case .harp: "Sweep across the strings."
         case .dots: "Move through it. Click to send a wave."
-        case .candle: "Wave near the flame. It bends and recovers."
+        case .candle: "Blow on the flame, or click it to snuff. Strike the match to relight."
         case .frost: "Breathe on the glass. Drag to wipe."
         case .snow: "Drag to shake the globe."
         case .smoke: "Move through the smoke."

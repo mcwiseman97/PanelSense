@@ -10,7 +10,9 @@ APP=build/PanelSense.app
 rm -rf "$APP"
 mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources"
 cp "$BIN" "$APP/Contents/MacOS/PanelSense"
+BUNDLE_ID="${BUNDLE_ID:-com.panelsense.dev}"   # dev builds use their own preferences domain; install.sh builds the real id
 cp Resources/Info.plist "$APP/Contents/Info.plist"
+/usr/libexec/PlistBuddy -c "Set :CFBundleIdentifier $BUNDLE_ID" "$APP/Contents/Info.plist"
 [ -d Resources/Assets ] && cp -R Resources/Assets/. "$APP/Contents/Resources/" || true
-codesign --force --sign - --identifier com.panelsense.app "$APP" >/dev/null 2>&1
+codesign --force --sign - --identifier "$BUNDLE_ID" "$APP" >/dev/null 2>&1
 echo "Built $APP"
