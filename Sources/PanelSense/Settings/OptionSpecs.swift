@@ -186,7 +186,7 @@ enum WorldOptions {
                 Choice(value: "velvet", label: "Velvet", swatch: "grad.7a1220-ef5a66.circle.fill")]), defaultString: "moss"),
             OptionSpec(key: "tone", title: "Tone", control: .segmented([Choice(value: "warm", label: "Warm"), Choice(value: "cool", label: "Cool"), Choice(value: "deep", label: "Deep")]), defaultString: "warm"),
             OptionSpec(key: "length", title: "Strand length", control: .segmented([Choice(value: "short", label: "Short"), Choice(value: "medium", label: "Medium"), Choice(value: "long", label: "Long")]), defaultString: "medium", half: true),
-            OptionSpec(key: "spring", title: "Springs back", control: .segmented([Choice(value: "slow", label: "Slowly"), Choice(value: "medium", label: "Steadily"), Choice(value: "quick", label: "Quickly")]), defaultString: "slow", half: true),
+            OptionSpec(key: "spring", title: "Combing recovers", control: .segmented([Choice(value: "slow", label: "Slowly"), Choice(value: "medium", label: "Steadily"), Choice(value: "quick", label: "Quickly")]), defaultString: "slow", half: true),
             volume("Volume")]
         case .clay: return [
             OptionSpec(key: "tool", title: "Hands", control: .swatches([

@@ -4,7 +4,7 @@ import simd
 import QuartzCore
 
 private let mossSrc = MetalCore.common + """
-struct FurU { float4 view; float4 a; float4 base; float4 tip; float4 b; };   // a: surface (0 moss,1 fur,2 velvet), strand freq, sheen, time ; b: grid w,h
+struct FurU { float4 view; float4 a; float4 base; float4 tip; float4 b; float4 dew[48]; };   // a: surface (0 moss,1 fur,2 velvet), strand freq, sheen, time ; b: grid w,h
 
 fragment float4 furFrag(VOut in [[stage_in]], constant FurU& U [[buffer(0)]], texture2d<float> field [[texture(0)]]) {
     constexpr sampler lin(address::clamp_to_edge, filter::linear);
@@ -70,23 +70,22 @@ fragment float4 furFrag(VOut in [[stage_in]], constant FurU& U [[buffer(0)]], te
     col *= mix(.55, 1.25, smoothstep(.2, 1.3, hill));
     col *= .68 + .5 * smoothstep(.25, .75, h0);
     col = mix(col, col * float3(1.12, 1.05, .78), smoothstep(.55, .85, fbm(p * .02 + 70.0)) * (surf == 0 ? .55 : .2));      // sun-warmed patches
-    // dew: tiny spherical lenses on the strands, each with a bright catch-light and a shadow
-    {
-        float cs2 = surf == 0 ? 17.0 : 26.0;
-        float2 cell = floor(p / cs2), fc = fract(p / cs2) - .5;
-        float2 off = (hash22(cell + 91.0) - .5) * .5;
-        float2 dq = (fc - off) * cs2;
-        float rr = 1.9 + 3.4 * hash21(cell + 13.0);
-        float on = step(surf == 0 ? .62 : .84, hash21(cell + 5.0)) * (1.0 - press);
+    // dew: drops that sit on the strands, each a little lens with a bright catch-light and a shadow
+    int nd = int(U.b.z + .5);
+    for (int di = 0; di < 48; di++) {
+        if (di >= nd) break;
+        float4 dw = U.dew[di];
+        float2 dq = p - dw.xy;
+        float rr = dw.z;
         float dr = length(dq) / rr;
-        if (on > 0.0 && dr < 1.25) {
-            float3 n = float3(dq / rr, sqrt(max(1.0 - dr * dr, 0.0)));
+        if (dr < 1.3) {
+            float3 n = float3(dq / rr, sqrt(max(1.0 - min(dr * dr, 1.0), 0.0)));
             float3 lens = col * 1.5 + U.tip.rgb * .12;
             float hl = pow(max(dot(n, normalize(float3(-.5, -.6, .65) + float3(0, 0, 1))), 0.0), 40.0);
             float rim = pow(1.0 - n.z, 2.0);
             float3 dc = lens * (.55 + .5 * smoothstep(-.8, .6, -n.x - n.y)) + float3(1.0) * hl * 1.6 + float3(.8, .95, 1.0) * rim * .25;
-            col *= 1.0 - .45 * smoothstep(1.25, .8, length((dq - float2(1.5, 2.2)) / rr)) * step(1.0, dr);
-            col = mix(col, dc, smoothstep(1.0, .88, dr) * on);
+            col *= 1.0 - .45 * smoothstep(1.3, .8, length((dq - float2(1.5, 2.2)) / rr)) * step(1.0, dr);
+            col = mix(col, dc, smoothstep(1.0, .88, dr));
         }
     }
     float2 vc = uv - .5;
@@ -112,6 +111,9 @@ final class MossFurView: MetalSurfaceView, WorldView {
     private var inside = false, down = false
     private var lastEvent: TimeInterval = 0
     private var combAccum: Float = 0
+    private struct Dew { var x: Float, y: Float, vx: Float = 0, vy: Float = 0, r: Float }
+    private var dew: [Dew] = []
+    private var dewMergeLimiter: Float = 0
     private var energy: Float = 0
     private var pressAmt: Float = 0
 
@@ -142,6 +144,8 @@ final class MossFurView: MetalSurfaceView, WorldView {
         let d = MTLTextureDescriptor.texture2DDescriptor(pixelFormat: .rgba32Float, width: gw, height: gh, mipmapped: false)
         d.usage = .shaderRead
         tex = core.device.makeTexture(descriptor: d)
+        let n = surface == "moss" ? 46 : (surface == "fur" ? 22 : 14)
+        dew = (0..<n).map { _ in Dew(x: Float.random(in: 10...(Float(s.width) - 10)), y: Float.random(in: 20...(Float(s.height) - 140)), r: Float.random(in: 2.0...5.4)) }
     }
     func appear() { reloadOptions(); startRendering() }
     func disappear() { stopRendering(); Synth.shared.silenceBeds(); inside = false; down = false }
@@ -194,6 +198,51 @@ final class MossFurView: MetalSurfaceView, WorldView {
                 } }
             }
         }
+        // dew: brushed drops roll down along the strands, run into each other and merge into bigger drops
+        let W = Float(size.width), H = Float(size.height)
+        dewMergeLimiter -= fdt
+        for i in dew.indices {
+            var d = dew[i]
+            if inside, speed > 120 {
+                let dx = d.x - px, dy = d.y - py, dist = hypotf(dx, dy)
+                if dist < 40 + d.r {
+                    let infl = 1 - dist / (40 + d.r)
+                    d.vx += pvx * 0.35 * infl; d.vy += pvy * 0.35 * infl + 60 * infl
+                }
+            }
+            let sp = hypotf(d.vx, d.vy)
+            if sp > 4 {
+                d.vy += 220 * fdt * (0.4 + d.r / 7)                 // gravity pulls a moving drop down the pile
+                d.vx += sinf(d.y * 0.05 + d.x * 0.03) * 30 * fdt  // and the strand direction nudges it sideways
+            }
+            let damp = expf(-fdt * (2.2 - min(1.2, d.r / 6)))
+            d.vx *= damp; d.vy *= damp
+            if hypotf(d.vx, d.vy) < 5 && sp < 8 { d.vx = 0; d.vy = 0 }
+            d.x += d.vx * fdt; d.y += d.vy * fdt
+            dew[i] = d
+        }
+        var di = 0
+        while di < dew.count {
+            var dj = di + 1
+            while dj < dew.count {
+                let a = dew[di], b = dew[dj]
+                if hypotf(a.x - b.x, a.y - b.y) < (a.r + b.r) * 0.75 && a.r + b.r > 0 {
+                    let wa = a.r * a.r, wb = b.r * b.r, wt = wa + wb
+                    let m = Dew(x: (a.x * wa + b.x * wb) / wt, y: (a.y * wa + b.y * wb) / wt, vx: (a.vx * wa + b.vx * wb) / wt, vy: (a.vy * wa + b.vy * wb) / wt, r: min(9.5, sqrtf(wt)))
+                    dew[di] = m; dew.remove(at: dj)
+                    if dewMergeLimiter <= 0 { dewMergeLimiter = 0.1; Synth.shared.bubble(freq: Float.random(in: 1300...2200), gain: 0.025, decay: 0.04, sweep: 0.5, send: 0.4, pan: m.x / W - 0.5) }
+                    continue
+                }
+                dj += 1
+            }
+            di += 1
+        }
+        // drops that roll off the bottom are replaced by fresh small ones condensing elsewhere
+        dew.removeAll { $0.y > H + 12 || $0.x < -12 || $0.x > W + 12 }
+        let want = surface == "moss" ? 46 : (surface == "fur" ? 22 : 14)
+        if dew.count < want, Float.random(in: 0...1) < fdt * 3 { dew.append(Dew(x: Float.random(in: 10...(W - 10)), y: Float.random(in: 20...(H - 140)), r: Float.random(in: 1.8...3.2))) }
+        for i in dew.indices where dew[i].vx == 0 && dew[i].vy == 0 && dew[i].r < 5.2 { dew[i].r += fdt * 0.05 }       // slowly swelling
+
         // strands spring back, and a pressed hollow recovers
         let kk = min(1, fdt * rate)
         for k in 0..<field.count {
@@ -227,17 +276,18 @@ final class MossFurView: MetalSurfaceView, WorldView {
         default: base = lin(0.48, 0.07, 0.12); tip = lin(0.98, 0.34, 0.40)
         }
         let fr: Float = surface == "fur" ? (["short": 0.10, "medium": 0.05, "long": 0.028][length] ?? 0.05) : (surface == "velvet" ? 0.16 : (["short": 0.12, "medium": 0.07, "long": 0.04][length] ?? 0.07))
-        var u = [SIMD4<Float>](repeating: .zero, count: 5)
+        var u = [SIMD4<Float>](repeating: .zero, count: 5 + 48)
         u[0] = SIMD4(Float(size.width), Float(size.height), 0, 0)
         u[1] = SIMD4(Float(["moss": 0, "fur": 1, "velvet": 2][surface] ?? 0), fr, surface == "moss" ? 0.5 : 1.0, time)
-        u[2] = SIMD4(base, 1); u[3] = SIMD4(tip, 1); u[4] = SIMD4(Float(gw), Float(gh), 0, 0)
+        u[2] = SIMD4(base, 1); u[3] = SIMD4(tip, 1); u[4] = SIMD4(Float(gw), Float(gh), Float(min(dew.count, 48)), 0)
+        for (k, d) in dew.prefix(48).enumerated() { u[5 + k] = SIMD4(d.x, d.y, d.r, 0) }
         let pass = MTLRenderPassDescriptor()
         pass.colorAttachments[0].texture = drawable.texture
         pass.colorAttachments[0].loadAction = .dontCare
         pass.colorAttachments[0].storeAction = .store
         let enc = cb.makeRenderCommandEncoder(descriptor: pass)!
         enc.setRenderPipelineState(pso)
-        enc.setFragmentBytes(&u, length: 80, index: 0)
+        enc.setFragmentBytes(&u, length: MemoryLayout<SIMD4<Float>>.stride * u.count, index: 0)
         enc.setFragmentTexture(tex, index: 0)
         enc.drawPrimitives(type: .triangle, vertexStart: 0, vertexCount: 3)
         enc.endEncoding()
