@@ -85,7 +85,7 @@ fragment float4 smokeFrag(VOut in [[stage_in]], constant SmokeU& U [[buffer(0)]]
     float beam = exp(-pow(across / (90.0 + along * .12), 2.0)) * smoothstep(0.0, 160.0, along);
     float3 tone = U.tone.rgb;
     float3 col = tone * (.10 + .30 * shadow + 1.6 * beam * shadow) + float3(1.0, .72, .45) * smoothstep(.25, .0, d) * beam * .6;
-    float alpha = 1.0 - exp(-d * 3.0);
+    float alpha = 1.0 - exp(-d * 3.0 * U.tone.w);
     // fade at the very top so the plume dissolves rather than hitting the edge
     alpha *= smoothstep(0.0, .10, in.uv.y);
     return float4(col * alpha, alpha);
@@ -170,6 +170,12 @@ final class SmokeFluid {
             r = min(max(r, lo), hi)
             d[k] = r * (1 - dissipate * dt)
         } }
+        // a whisper of diffusion rounds off the grid's stair-steps
+        for j in 1..<(h - 1) { for i in 1..<(w - 1) {
+            let k = j * w + i
+            d0[k] = d[k] + ((d[k - 1] + d[k + 1] + d[k - w] + d[k + w]) * 0.25 - d[k]) * 0.07
+        } }
+        for j in 1..<(h - 1) { for i in 1..<(w - 1) { d[j * w + i] = d0[j * w + i] } }
         for i in 0..<w { d[i] = 0; d[w + i] *= 0.5 }
         for j in 0..<h { d[j * w] = 0; d[j * w + w - 1] = 0 }
     }
@@ -215,7 +221,7 @@ final class SmokeView: MetalSurfaceView, WorldView {
     private var whispAccum: Float = 0
 
     // options
-    private var source = "incense", tone = "silver", wind = "none", density = "normal"
+    private var source = "incense", tone = "silver", wind = "none", density = "normal", style = "ribbon"
     private var volume: Float = 1
     private var builtKey = ""
 
@@ -233,10 +239,10 @@ final class SmokeView: MetalSurfaceView, WorldView {
     @discardableResult
     func reloadOptions() -> Bool {
         let o = options
-        source = o.string("source", "incense"); tone = o.string("tone", "silver"); wind = o.string("wind", "none"); density = o.string("density", "normal")
+        source = o.string("source", "incense"); tone = o.string("tone", "silver"); wind = o.string("wind", "none"); density = o.string("density", "normal"); style = o.string("style", "ribbon")
         volume = Float(o.double("volume", 1))
         Synth.shared.worldGain = volume
-        let key = "\(source)"
+        let key = "\(source)-\(style)"
         if key != builtKey { let first = builtKey.isEmpty; builtKey = key; if !first && size.width > 10 { buildFluid(); return true } }
         return false
     }
@@ -285,11 +291,12 @@ final class SmokeView: MetalSurfaceView, WorldView {
         let cellX = Float(size.width) / Float(f.w), cellY = Float(size.height) / Float(f.h)
         let t0 = tip
         let gx = t0.x / cellX, gy = t0.y / cellY
-        let rate: Float = ["light": 0.7, "normal": 1.3, "thick": 3.0][density] ?? 5.5
-        let rad: Float = source == "sage" ? 3.5 : (source == "cone" ? 1.8 : 0.9)
+        let ribbon = style == "ribbon"
+        let rate: Float = (["light": 0.7, "normal": 1.3, "thick": 3.0][density] ?? 1.3) * (ribbon ? 0.55 : 1)
+        let rad: Float = ribbon ? 0.7 : (source == "sage" ? 3.5 : (source == "cone" ? 1.8 : 0.9))
         f.addDensity(x: gx, y: gy, radius: rad, amount: rate * dt * (source == "sage" ? 1.2 : 1))
-        let jitter = (SandField.vnoise(time * 1.3, 4) - 0.5) * 3
-        f.addVelocity(x: gx, y: gy - 1, radius: rad + 1, vx: jitter, vy: -(source == "sage" ? 12 : 17), blend: min(1, dt * 12))
+        let jitter = (SandField.vnoise(time * 1.3, 4) - 0.5) * (style == "ribbon" ? 0.6 : 3)
+        f.addVelocity(x: gx, y: gy - 1, radius: rad + 1, vx: jitter, vy: -(style == "ribbon" ? 26 : (source == "sage" ? 12 : 17)), blend: min(1, dt * 12))
         // a breeze drifts across and wanders
         if wind == "breeze" {
             let gust = 3.2 + 2.2 * sinf(time * 0.35) + (SandField.vnoise(time * 0.6, 9) - 0.5) * 3
@@ -302,7 +309,7 @@ final class SmokeView: MetalSurfaceView, WorldView {
                 f.addVelocity(x: px / cellX, y: py / cellY, radius: 6, vx: pvx / cellX * 0.55, vy: pvy / cellY * 0.55, blend: min(0.6, dt * 14))
             }
         }
-        f.step(dt: dt, buoyancy: 34, vort: 9, dissipate: 0.075)
+        f.step(dt: dt, buoyancy: style == "ribbon" ? 46 : 34, vort: style == "ribbon" ? 3.2 : 9, dissipate: style == "ribbon" ? 0.11 : 0.075)
     }
 
     override func render(dt: Double, drawable: CAMetalDrawable) {
@@ -340,7 +347,7 @@ final class SmokeView: MetalSurfaceView, WorldView {
         var u = [SIMD4<Float>](repeating: .zero, count: 3)
         u[0] = SIMD4(Float(size.width), Float(size.height), time, 0)
         u[1] = SIMD4(t0.x, t0.y, Float(["incense": 0, "sage": 1, "cone": 2][source] ?? 0), 0)
-        u[2] = SIMD4(col, 1)
+        u[2] = SIMD4(col, style == "ribbon" ? 1.5 : 1)
         let enc = cb.makeRenderCommandEncoder(descriptor: bloom.scenePass())!
         enc.setRenderPipelineState(bgPSO)
         enc.setFragmentBytes(&u, length: 48, index: 0)

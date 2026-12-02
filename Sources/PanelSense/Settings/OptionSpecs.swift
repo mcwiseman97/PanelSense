@@ -161,6 +161,7 @@ enum WorldOptions {
             OptionSpec(key: "tone", title: "Smoke", control: .swatches([
                 Choice(value: "silver", label: "Silver", swatch: "grad.f2f4fa-9aa3b8"), Choice(value: "amber", label: "Amber", swatch: "grad.ffd9a8-d98a3a"),
                 Choice(value: "violet", label: "Violet", swatch: "grad.d4cbff-7a68e8")]), defaultString: "silver"),
+            OptionSpec(key: "style", title: "Style", control: .segmented([Choice(value: "ribbon", label: "Incense ribbon"), Choice(value: "plume", label: "Billowing plume")]), defaultString: "ribbon"),
             OptionSpec(key: "density", title: "Thickness", control: .segmented([Choice(value: "light", label: "Wisp"), Choice(value: "normal", label: "Normal"), Choice(value: "thick", label: "Thick")]), defaultString: "normal", half: true),
             OptionSpec(key: "wind", title: "Air", control: .segmented([Choice(value: "none", label: "Still"), Choice(value: "breeze", label: "Breeze")]), defaultString: "none", half: true),
             volume("Volume")]
