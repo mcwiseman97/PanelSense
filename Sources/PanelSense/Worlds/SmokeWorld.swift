@@ -49,22 +49,152 @@ fragment float4 smokeBgFrag(VOut in [[stage_in]], constant SmokeU& U [[buffer(0)
     col += (hash21(in.pos.xy) - .5) / 300.0;
     return float4(col, 1.0);
 }
+
+fragment float4 smokeFrag(VOut in [[stage_in]], constant SmokeU& U [[buffer(0)]], texture2d<float> dens [[texture(0)]]) {
+    constexpr sampler sm(address::clamp_to_edge, filter::linear);
+    float2 size = U.view.xy; float t = U.view.z;
+    float2 p = in.uv * size;
+    // fine filaments: warp the lookup with a little noise so the coarse fluid grid reads as wisps
+    float2 w = float2(fbm(p * .035 + t * .05), fbm(p * .035 + 7.0 - t * .04)) - .5;
+    float2 uvw = in.uv + w * float2(.012, .005);
+    float d = dens.sample(sm, uvw).r;
+    float fine = .86 + .28 * fbm(p * .05 + float2(0, -t * .4));
+    d *= fine;
+    if (d < .002) return float4(0);
+    // light: a beam from the upper left. March toward it to find how much smoke is in the way.
+    float2 a = float2(-40.0, -20.0);
+    float2 L = normalize(a - p);
+    float od = 0.0;
+    for (int i = 1; i <= 6; i++) od += dens.sample(sm, uvw + L * float(i) * 14.0 / size).r;
+    float shadow = exp(-od * .22);
+    float2 dirB = normalize(U.src.xy - a), q = p - a;
+    float along = dot(q, dirB), across = abs(q.x * dirB.y - q.y * dirB.x);
+    float beam = exp(-pow(across / (90.0 + along * .12), 2.0)) * smoothstep(0.0, 160.0, along);
+    float3 tone = U.tone.rgb;
+    float3 col = tone * (.10 + .30 * shadow + 1.6 * beam * shadow) + float3(1.0, .72, .45) * smoothstep(.25, .0, d) * beam * .6;
+    float alpha = 1.0 - exp(-d * 3.0);
+    // fade at the very top so the plume dissolves rather than hitting the edge
+    alpha *= smoothstep(0.0, .10, in.uv.y);
+    return float4(col * alpha, alpha);
+}
 """
+
+final class SmokeFluid {
+    let w: Int, h: Int
+    var u: [Float], v: [Float], d: [Float]
+    private var u0: [Float], v0: [Float], d0: [Float], d1: [Float], p: [Float], div: [Float], curl: [Float]
+    init(w: Int, h: Int) {
+        self.w = w; self.h = h
+        let n = w * h
+        u = .init(repeating: 0, count: n); v = u; d = u; u0 = u; v0 = u; d0 = u; d1 = u; p = u; div = u; curl = u
+    }
+    @inline(__always) private func ix(_ i: Int, _ j: Int) -> Int { min(max(j, 0), h - 1) * w + min(max(i, 0), w - 1) }
+    private func sample(_ f: [Float], _ x: Float, _ y: Float) -> Float {
+        let xx = min(max(x, 0), Float(w - 1) - 0.001), yy = min(max(y, 0), Float(h - 1) - 0.001)
+        let i = Int(xx), j = Int(yy); let fx = xx - Float(i), fy = yy - Float(j)
+        let a = f[j * w + i], b = f[j * w + i + 1], c = f[(j + 1) * w + i], e = f[(j + 1) * w + i + 1]
+        return (a * (1 - fx) + b * fx) * (1 - fy) + (c * (1 - fx) + e * fx) * fy
+    }
+    private func advect(_ dst: inout [Float], _ src: [Float], dt: Float) {
+        for j in 0..<h { for i in 0..<w {
+            let k = j * w + i
+            dst[k] = sample(src, Float(i) - dt * u[k], Float(j) - dt * v[k])
+        } }
+    }
+    private func project() {
+        for j in 1..<(h - 1) { for i in 1..<(w - 1) {
+            let k = j * w + i
+            div[k] = -0.5 * (u[k + 1] - u[k - 1] + v[k + w] - v[k - w]); p[k] = 0
+        } }
+        for _ in 0..<22 {
+            for j in 1..<(h - 1) { for i in 1..<(w - 1) {
+                let k = j * w + i
+                p[k] = (div[k] + p[k - 1] + p[k + 1] + p[k - w] + p[k + w]) * 0.25
+            } }
+            for i in 0..<w { p[i] = 0 }                         // open top
+            for j in 0..<h { p[j * w] = p[j * w + 1]; p[j * w + w - 1] = p[j * w + w - 2] }
+            for i in 0..<w { p[(h - 1) * w + i] = p[(h - 2) * w + i] }
+        }
+        for j in 1..<(h - 1) { for i in 1..<(w - 1) {
+            let k = j * w + i
+            u[k] -= 0.5 * (p[k + 1] - p[k - 1]); v[k] -= 0.5 * (p[k + w] - p[k - w])
+        } }
+    }
+    /// One step. dt in seconds, velocities in cells per second.
+    func step(dt: Float, buoyancy: Float, vort: Float, dissipate: Float) {
+        // buoyancy: smoke is warm, so it rises (negative y)
+        for k in 0..<(w * h) { v[k] -= buoyancy * d[k] * dt }
+        // vorticity confinement keeps the curls alive
+        if vort > 0 {
+            for j in 1..<(h - 1) { for i in 1..<(w - 1) {
+                let k = j * w + i
+                curl[k] = 0.5 * ((v[k + 1] - v[k - 1]) - (u[k + w] - u[k - w]))
+            } }
+            for j in 2..<(h - 2) { for i in 2..<(w - 2) {
+                let k = j * w + i
+                let gx = 0.5 * (abs(curl[k + 1]) - abs(curl[k - 1])), gy = 0.5 * (abs(curl[k + w]) - abs(curl[k - w]))
+                let len = sqrtf(gx * gx + gy * gy) + 1e-5
+                u[k] += vort * dt * (gy / len) * curl[k]; v[k] -= vort * dt * (gx / len) * curl[k]
+            } }
+        }
+        project()
+        advect(&u0, u, dt: dt); advect(&v0, v, dt: dt)
+        swap(&u, &u0); swap(&v, &v0)
+        project()
+        // density: MacCormack advection (sharp, low diffusion), clamped to the local range
+        advect(&d1, d, dt: dt)
+        for j in 0..<h { for i in 0..<w {
+            let k = j * w + i
+            d0[k] = sample(d1, Float(i) + dt * u[k], Float(j) + dt * v[k])
+        } }
+        for j in 0..<h { for i in 0..<w {
+            let k = j * w + i
+            let x = Float(i) - dt * u[k], y = Float(j) - dt * v[k]
+            let ii = min(max(Int(x), 0), w - 2), jj = min(max(Int(y), 0), h - 2)
+            let a = d[jj * w + ii], b = d[jj * w + ii + 1], c = d[(jj + 1) * w + ii], e = d[(jj + 1) * w + ii + 1]
+            let lo = min(min(a, b), min(c, e)), hi = max(max(a, b), max(c, e))
+            var r = d1[k] + 0.5 * (d[k] - d0[k])
+            r = min(max(r, lo), hi)
+            d[k] = r * (1 - dissipate * dt)
+        } }
+        for i in 0..<w { d[i] = 0; d[w + i] *= 0.5 }
+        for j in 0..<h { d[j * w] = 0; d[j * w + w - 1] = 0 }
+    }
+    func addDensity(x: Float, y: Float, radius: Float, amount: Float) {
+        let r = Int(radius * 2) + 1
+        for j in (Int(y) - r)...(Int(y) + r) { for i in (Int(x) - r)...(Int(x) + r) {
+            guard i > 0, i < w - 1, j > 0, j < h - 1 else { continue }
+            let dx = Float(i) - x, dy = Float(j) - y
+            d[j * w + i] += amount * expf(-(dx * dx + dy * dy) / (radius * radius))
+        } }
+    }
+    func addVelocity(x: Float, y: Float, radius: Float, vx: Float, vy: Float, blend: Float) {
+        let r = Int(radius * 2) + 1
+        for j in (Int(y) - r)...(Int(y) + r) { for i in (Int(x) - r)...(Int(x) + r) {
+            guard i > 0, i < w - 1, j > 0, j < h - 1 else { continue }
+            let dx = Float(i) - x, dy = Float(j) - y
+            let k = expf(-(dx * dx + dy * dy) / (radius * radius)) * blend
+            u[j * w + i] += (vx - u[j * w + i]) * k; v[j * w + i] += (vy - v[j * w + i]) * k
+        } }
+    }
+}
 
 @MainActor
 final class SmokeView: MetalSurfaceView, WorldView {
     private let core = MetalCore.shared
     private let lib: MTLLibrary
     private let bgPSO: MTLRenderPipelineState
+    private let smokePSO: MTLRenderPipelineState
     private let batch: GlowBatch
     private let bloom = BloomChain()
     private let options: WorldSettings
 
-    private struct P { var x: Float, y: Float, vx: Float, vy: Float, age: Float, life: Float, size: Float, seed: Float }
-    private var parts: [P] = []
+    private var fluid: SmokeFluid?
+    private var densTex: MTLTexture?
+    private var half: [Float16] = []
     private var size = CGSize.zero
     private var time: Float = 0
-    private var emitAccum: Float = 0
+    private var acc: Float = 0
     private var px: Float = 0, py: Float = 0, pvx: Float = 0, pvy: Float = 0
     private var inside = false
     private var lastEvent: TimeInterval = 0
@@ -78,9 +208,10 @@ final class SmokeView: MetalSurfaceView, WorldView {
 
     required init(settings: WorldSettings) {
         options = settings
-        lib = core.library("smoke", source: smokeSrc)
+        lib = core.library("smoke2", source: smokeSrc)
         bgPSO = core.pipeline(lib, vertex: "fsVertex", fragment: "smokeBgFrag", format: .rgba16Float)
-        batch = GlowBatch(capacity: 3200, library: lib)
+        smokePSO = core.pipeline(lib, vertex: "fsVertex", fragment: "smokeFrag", format: .rgba16Float, premultiplied: true)
+        batch = GlowBatch(capacity: 64, library: lib)
         super.init(frame: .zero)
         reloadOptions()
     }
@@ -92,15 +223,26 @@ final class SmokeView: MetalSurfaceView, WorldView {
         source = o.string("source", "incense"); tone = o.string("tone", "silver"); wind = o.string("wind", "none"); density = o.string("density", "normal")
         volume = Float(o.double("volume", 1))
         Synth.shared.worldGain = volume
-        let key = "\(source)-\(density)"
-        if key != builtKey { let first = builtKey.isEmpty; builtKey = key; if !first && size.width > 10 { parts.removeAll(); prewarm(); return true } }
+        let key = "\(source)"
+        if key != builtKey { let first = builtKey.isEmpty; builtKey = key; if !first && size.width > 10 { buildFluid(); return true } }
         return false
     }
     override func sizeChanged(_ s: CGSize) {
         size = s
         bloom.resize(pixelWidth: Int(s.width * pixelScale), height: Int(s.height * pixelScale))
+        buildFluid()
     }
-    func appear() { reloadOptions(); startRendering(); if parts.isEmpty { prewarm() } }
+    private func buildFluid() {
+        guard size.width > 10 else { return }
+        let gw = 104, gh = max(80, Int(Float(gw) * Float(size.height / size.width)))
+        fluid = SmokeFluid(w: gw, h: gh)
+        half = [Float16](repeating: 0, count: gw * gh)
+        let d = MTLTextureDescriptor.texture2DDescriptor(pixelFormat: .r16Float, width: gw, height: gh, mipmapped: false)
+        d.usage = .shaderRead; d.storageMode = .shared
+        densTex = core.device.makeTexture(descriptor: d)
+        for _ in 0..<360 { stepFluid(1.0 / 30) }          // start with a plume already standing
+    }
+    func appear() { reloadOptions(); startRendering() }
     func disappear() { stopRendering(); Synth.shared.silenceBeds(); inside = false }
 
     func pointer(_ e: PointerEvent) {
@@ -121,63 +263,46 @@ final class SmokeView: MetalSurfaceView, WorldView {
         switch source {
         case "sage": return SIMD2(W * 0.5, H * 0.74)
         case "cone": return SIMD2(W * 0.5, H * 0.80)
-        default: return SIMD2(W * 0.5 - H * 0.22 * 0.06 * 0.0, H * 0.70)
+        default: return SIMD2(W * 0.5, H * 0.70)
         }
     }
 
-    private func prewarm() {
-        guard size.width > 10 else { return }
-        for _ in 0..<240 { step(1.0 / 30, emit: true) }
-    }
-
-    private func step(_ dt: Float, emit: Bool) {
+    private func stepFluid(_ dt: Float) {
+        guard let f = fluid, size.width > 10 else { return }
+        let cellX = Float(size.width) / Float(f.w), cellY = Float(size.height) / Float(f.h)
         let t0 = tip
-        let calm: Float = NSWorkspace.shared.accessibilityDisplayShouldReduceMotion ? 0.5 : 1
-        let rate: Float = ["light": 55, "normal": 100, "thick": 170][density] ?? 100
-        let spread: Float = source == "sage" ? 9 : (source == "cone" ? 3 : 1.2)
-        if emit {
-            emitAccum += dt * rate * (source == "sage" ? 1.2 : 1)
-            while emitAccum >= 1 && parts.count < 3000 {
-                emitAccum -= 1
-                parts.append(P(x: t0.x + Float.random(in: -spread...spread), y: t0.y, vx: Float.random(in: -4...4), vy: -Float.random(in: 38...60),
-                               age: 0, life: Float.random(in: 6.5...9.5), size: Float.random(in: 5...9), seed: .random(in: 0..<100)))
+        let gx = t0.x / cellX, gy = t0.y / cellY
+        let rate: Float = ["light": 0.7, "normal": 1.3, "thick": 3.0][density] ?? 5.5
+        let rad: Float = source == "sage" ? 3.5 : (source == "cone" ? 1.8 : 0.9)
+        f.addDensity(x: gx, y: gy, radius: rad, amount: rate * dt * (source == "sage" ? 1.2 : 1))
+        let jitter = (SandField.vnoise(time * 1.3, 4) - 0.5) * 3
+        f.addVelocity(x: gx, y: gy - 1, radius: rad + 1, vx: jitter, vy: -(source == "sage" ? 12 : 17), blend: min(1, dt * 12))
+        // a breeze drifts across and wanders
+        if wind == "breeze" {
+            let gust = 3.2 + 2.2 * sinf(time * 0.35) + (SandField.vnoise(time * 0.6, 9) - 0.5) * 3
+            for k in 0..<(f.w * f.h) { f.u[k] += (gust - f.u[k]) * min(1, dt * 0.35) * (k / f.w > Int(Float(f.h) * 0.05) ? 1 : 0) * 0.5 }
+        }
+        // the cursor stirs the air
+        if inside {
+            let sp = hypotf(pvx, pvy)
+            if sp > 12 {
+                f.addVelocity(x: px / cellX, y: py / cellY, radius: 6, vx: pvx / cellX * 0.55, vy: pvy / cellY * 0.55, blend: min(0.6, dt * 14))
             }
         }
-        let breeze: Float = wind == "breeze" ? 1 : 0
-        let sp = hypotf(pvx, pvy)
-        for i in parts.indices.reversed() {
-            var p = parts[i]
-            p.age += dt
-            if p.age > p.life { parts.remove(at: i); continue }
-            let grow = min(1, p.age / 2.2)
-            // curl-like meander that strengthens with height; a laminar column at first, then it breaks into eddies
-            let n1 = SandField.vnoise(p.x * 0.011 + time * 0.12 + p.seed, p.y * 0.009 - time * 0.10) - 0.5
-            let n2 = SandField.vnoise(p.x * 0.02 - time * 0.2, p.y * 0.014 + p.seed) - 0.5
-            let ax = (n1 * 220 * grow + n2 * 120 * grow * grow) * calm + breeze * (14 + 10 * sinf(time * 0.3)) * grow
-            let targetVy = -(46 + 26 * grow) * (0.8 + 0.4 * (SandField.vnoise(p.seed, 3) ))
-            p.vx += (ax - p.vx * 0.7) * dt
-            p.vy += (targetVy - p.vy) * min(1, dt * 0.8)
-            if inside {
-                let dx = p.x - px, dy = p.y - py, d = hypotf(dx, dy)
-                let infl = expf(-(d * d) / (2 * 72 * 72))
-                if infl > 0.01 {
-                    let k = min(1, dt * 9)
-                    p.vx += (pvx * 0.75 * infl + (dx / (d + 12)) * sp * 0.14 * infl - (dy / (d + 12)) * sp * 0.18 * infl) * k
-                    p.vy += (pvy * 0.75 * infl + (dy / (d + 12)) * sp * 0.14 * infl + (dx / (d + 12)) * sp * 0.18 * infl) * k
-                }
-            }
-            p.x += p.vx * dt; p.y += p.vy * dt
-            p.size = 5 + 52 * powf(min(1, p.age / 5.5), 0.75)
-            parts[i] = p
-        }
+        f.step(dt: dt, buoyancy: 34, vort: 9, dissipate: 0.075)
     }
 
     override func render(dt: Double, drawable: CAMetalDrawable) {
-        guard bloom.scene != nil, size.width > 10, let cb = core.queue.makeCommandBuffer() else { return }
+        guard bloom.scene != nil, size.width > 10, let cb = core.queue.makeCommandBuffer(), let f = fluid, let densTex else { return }
         let fdt = min(Float(dt), 0.033)
         time += fdt
         if inside, CACurrentMediaTime() - lastEvent > 0.05 { let k = expf(-fdt * 16); pvx *= k; pvy *= k }
-        step(fdt, emit: true)
+        acc += fdt
+        var n = 0
+        while acc >= 1.0 / 60 && n < 2 { stepFluid(1.0 / 60); acc -= 1.0 / 60; n += 1 }
+        if n == 2 { acc = 0 }
+        for k in 0..<half.count { half[k] = Float16(min(f.d[k], 8)) }
+        half.withUnsafeBytes { densTex.replace(region: MTLRegionMake2D(0, 0, f.w, f.h), mipmapLevel: 0, withBytes: $0.baseAddress!, bytesPerRow: f.w * 2) }
         let sp = inside ? hypotf(pvx, pvy) : 0
         disturbance += (min(1, sp / 900) - disturbance) * min(1, fdt * 5)
 
@@ -188,25 +313,16 @@ final class SmokeView: MetalSurfaceView, WorldView {
         whispAccum += fdt * disturbance * 5
         if whispAccum > 1 { whispAccum = 0; s.grain(freq: Float.random(in: 900...2600), q: 0.5, gain: 0.03 * (0.5 + disturbance), dur: Float.random(in: 0.18...0.4), send: 0.5, pan: (px / Float(size.width) - 0.5), click: 0); if disturbance > 0.5 { Haptics.shared.play(.generic) } }
 
-        // palette
         let col: SIMD3<Float>
         switch tone { case "amber": col = SIMD3(1.0, 0.72, 0.42); case "violet": col = SIMD3(0.66, 0.58, 1.0); default: col = SIMD3(0.85, 0.88, 0.95) }
         let t0 = tip
         batch.reset()
-        // ember at the tip
         let flick = 0.85 + 0.15 * sinf(time * 7)
-        batch.add(GlowInst(pos: t0, radius: 22, intensity: 0.5 * flick, color: SIMD4(1.0, 0.35, 0.1, 1), param: SIMD4(0, 2, 0, 0)))
-        batch.add(GlowInst(pos: t0, radius: 3.2, intensity: 2.2 * flick, color: SIMD4(1.0, 0.55, 0.2, 1), param: SIMD4(1, 0.6, 0, 0)))
-        let beamDir = simd_normalize(t0 - SIMD2<Float>(-40, -20))
-        for p in parts {
-            let age = p.age / p.life
-            let fadeIn = min(1, p.age / 0.7)
-            let a = 0.030 * fadeIn * powf(max(0, 1 - age), 1.6)
-            // brighter where the beam of light crosses the smoke
-            let q = SIMD2<Float>(p.x + 40, p.y + 20)
-            let across = abs(q.x * beamDir.y - q.y * beamDir.x), along = q.x * beamDir.x + q.y * beamDir.y
-            let beam = expf(-powf(across / (70 + along * 0.10), 2)) * min(1, max(0, along / 200))
-            batch.add(GlowInst(pos: SIMD2(p.x, p.y), radius: p.size, intensity: a * (0.55 + 1.5 * beam), color: SIMD4(col, 1), param: SIMD4(0, 1.5, 0, 0)))
+        if source != "sage" {
+            batch.add(GlowInst(pos: t0, radius: 22, intensity: 0.5 * flick, color: SIMD4(1.0, 0.35, 0.1, 1), param: SIMD4(0, 2, 0, 0)))
+            batch.add(GlowInst(pos: t0, radius: 3.2, intensity: 2.2 * flick, color: SIMD4(1.0, 0.55, 0.2, 1), param: SIMD4(1, 0.6, 0, 0)))
+        } else {
+            batch.add(GlowInst(pos: t0 + SIMD2(0, 4), radius: 26, intensity: 0.55 * flick, color: SIMD4(1.0, 0.35, 0.1, 1), param: SIMD4(0, 2, 0, 0)))
         }
         var u = [SIMD4<Float>](repeating: .zero, count: 3)
         u[0] = SIMD4(Float(size.width), Float(size.height), time, 0)
@@ -215,6 +331,10 @@ final class SmokeView: MetalSurfaceView, WorldView {
         let enc = cb.makeRenderCommandEncoder(descriptor: bloom.scenePass())!
         enc.setRenderPipelineState(bgPSO)
         enc.setFragmentBytes(&u, length: 48, index: 0)
+        enc.drawPrimitives(type: .triangle, vertexStart: 0, vertexCount: 3)
+        enc.setRenderPipelineState(smokePSO)
+        enc.setFragmentBytes(&u, length: 48, index: 0)
+        enc.setFragmentTexture(densTex, index: 0)
         enc.drawPrimitives(type: .triangle, vertexStart: 0, vertexCount: 3)
         batch.encode(enc, view: SIMD2(Float(size.width), Float(size.height)))
         enc.endEncoding()
