@@ -144,7 +144,7 @@ class WaterView: MetalSurfaceView {
     func reloadOptions() -> Bool {
         let o = options
         let newBed = bedOverride ?? (["pebbles": 0, "sand": 1, "slate": 2][o.string("bed", "pebbles")] ?? 0)
-        lightPreset = ["morning": 0, "midday": 1, "dusk": 2][o.string("light", "morning")] ?? 0
+        lightPreset = ["morning": 0, "midday": 1, "dusk": 2][o.string("light", bedOverride != nil ? "midday" : "morning")] ?? 0
         dropMode = ["off": 0, "rare": 1, "often": 2][o.string("drops", "rare")] ?? 1
         dropSound = ["glass": 0, "soft": 1, "off": 2][o.string("dropSound", "glass")] ?? 0
         clarity = Float(o.double("clarity", defaultClarity))

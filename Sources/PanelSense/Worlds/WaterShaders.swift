@@ -135,7 +135,7 @@ enum WaterShaders {
         rock = mix(rock, float3(.78, .34, .52) * (.7 + .5 * fbm(p * 1.4)), coral * .8);                                  // pink coralline algae
         float algae = smoothstep(.58, .70, fbm(p * .04 + 33.0)) * (1.0 - coral);
         rock = mix(rock, float3(.14, .46, .12) * (.6 + .7 * fbm(p * .9)), algae * .85);                                   // green algae
-        float sandMask = smoothstep(.60, .66, fbm(p * .009 + 2.0));
+        float sandMask = smoothstep(.70, .76, fbm(p * .009 + 2.0));
         float3 sand = srgb2lin(float3(.86, .74, .50)) * (.78 + .5 * fbm(p * 2.2)) * (.92 + .1 * sin(dot(p, float2(.2, .98)) * .5 + fbm(p * .04) * 6.0));
         float3 col = mix(rock, sand, sandMask);
         float2 c1 = floor(p / 11.0); float2 f1 = fract(p / 11.0) - .5 + (hash22(c1) - .5) * .3;
@@ -235,8 +235,9 @@ enum WaterShaders {
         float3 trans = exp(-absorb);
         float3 deep = U.tint.rgb;
         float vdepth = smoothstep(0.0, 1.0, uv.y * .5 + .3);
-        float3 col = bedC * trans * U.tint.a + deep * (1.0 - trans) * (.42 + .30 * vdepth);
-        col += causTotal * U.sunCol.rgb * trans * .20;
+        bool pool = U.skyTop.a > 5.0;      // rock pool: caustics light the rock (multiplicative) instead of veiling it
+        float3 col = bedC * trans * U.tint.a * (pool ? (.60 + .50 * clamp(causTotal, 0.0, 1.5) * float3(1.0, .97, .88)) : float3(1.0)) + deep * (1.0 - trans) * (.42 + .30 * vdepth);
+        col += causTotal * U.sunCol.rgb * trans * (pool ? .05 : .20);
 
         // surface: Fresnel sky reflection and a crisp sun glint
         float3 N = normalize(float3(-g * 1.9, 1.0));
