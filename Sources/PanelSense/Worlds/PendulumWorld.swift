@@ -19,6 +19,17 @@ fragment float4 pendBgFrag(VOut in [[stage_in]], constant PendU& U [[buffer(0)]]
         col = mix(col, m, smoothstep(1.0, .85, abs(k)));
     }
     int nb = int(U.bar.z + .5);
+    // continuous strings: thin anti-aliased lines from the bar to each bob, with a slight glint
+    for (int i = 0; i < 24; i++) {
+        if (i >= nb) break;
+        float2 a = float2(U.cols[i].a, U.bar.x + 6.0), b = U.bobs[i].xy;
+        float2 pa = p - a, ba = b - a;
+        float h = clamp(dot(pa, ba) / dot(ba, ba), 0.0, 1.0);
+        float dl = length(pa - ba * h);
+        float line = smoothstep(.9, .15, dl);
+        float glint = .55 + .9 * smoothstep(.75, 1.0, sin(h * 40.0 + float(i)) * .5 + .5) * .5;
+        col = mix(col, mix(float3(.55, .56, .62), U.cols[i].rgb, .35) * glint * (1.0 + 1.2 * U.view.w), line * .8 * smoothstep(0.0, .02, h));
+    }
     // soft shadows on the wall behind (light from the upper left), then the polished spheres themselves
     for (int i = 0; i < 24; i++) {
         if (i >= nb) break;
@@ -72,6 +83,7 @@ final class PendulumView: MetalSurfaceView, WorldView {
     private var trailTimer: Float = 0
     private var resetT: Float = 0
     private var noteLimiter: Float = 0
+    private var align: Float = 0
 
     // options
     private var count = 15, palette = "aurora", trails = true, period = "classic", notes = true
@@ -151,6 +163,11 @@ final class PendulumView: MetalSurfaceView, WorldView {
         case .down:
             inside = true; px = Float(e.location.x); py = Float(e.location.y)
             if py < barY + 18 { resetT = 1 }          // pressing the bar releases them all together again
+            // striking a bob sets it swinging, away from where it was hit
+            for i in pends.indices {
+                let bx = pivotX(i) + pends[i].x, by = barY + 6 + pends[i].len
+                if hypotf(px - bx, py - by) < 26 { pends[i].v += (bx >= px ? 1 : -1) * amp * pends[i].omega * 1.4 }
+            }
         default:
             inside = true; px = Float(e.location.x); py = Float(e.location.y)
             pvx = Float(e.velocity.dx); pvy = Float(e.velocity.dy)
@@ -204,12 +221,16 @@ final class PendulumView: MetalSurfaceView, WorldView {
                     noteLimiter = 0.012
                     let deg = i % 5, oct = i / 5
                     let f = 261.63 * powf(2, (scale[deg] + Float(oct) * 12) / 12)
-                    s.partials(freq: f, gain: 0.02, decay: 0.9, send: 0.5, pan: (pivotX(i) / Float(size.width) - 0.5) * 1.2, set: 1)
+                    s.partials(freq: f, gain: 0.02 * (1 + 0.9 * align), decay: 0.9 + 0.5 * align, send: 0.5, pan: (pivotX(i) / Float(size.width) - 0.5) * 1.2, set: 1)
                     Haptics.shared.play(.alignment)
                 }
             }
             pends[i] = p
         }
+        var mean: Float = 0
+        for p in pends { mean += p.x / A }
+        let alignRaw = abs(mean / Float(pends.count))
+        align += (alignRaw - align) * min(1, fdt * 6)
         trailTimer += fdt
         if trailTimer > 1.0 / 30 {
             trailTimer = 0
@@ -223,11 +244,6 @@ final class PendulumView: MetalSurfaceView, WorldView {
             let px0 = pivotX(i), by = barY + 6
             let bx = px0 + p.x, bY = by + p.len
             // the string: a thin line of tiny glow points
-            let n = Int(p.len / 9)
-            for k in 0...n {
-                let t = Float(k) / Float(n)
-                batch.add(GlowInst(pos: SIMD2(px0 + (bx - px0) * t, by + (bY - by) * t), radius: 1.5, intensity: 0.22, color: SIMD4(p.hue * 0.8 + 0.2, 1), param: SIMD4(1, 0.9, 0, 0)))
-            }
             batch.add(GlowInst(pos: SIMD2(px0, by), radius: 3.2, intensity: 0.9, color: SIMD4(0.9, 0.75, 0.45, 1), param: SIMD4(1, 0.7, 0, 0)))
             if trails {
                 for (k, tp) in p.trail.enumerated() {
@@ -236,15 +252,15 @@ final class PendulumView: MetalSurfaceView, WorldView {
                 }
             }
             let speed = abs(p.v) / max(1, A * p.omega)
-            batch.add(GlowInst(pos: SIMD2(bx, bY), radius: 26, intensity: 0.22 + 0.5 * speed, color: SIMD4(p.hue, 1), param: SIMD4(0, 2.0, 0, 0)))
+            batch.add(GlowInst(pos: SIMD2(bx, bY), radius: 26, intensity: 0.22 + 0.5 * speed + 0.9 * align, color: SIMD4(p.hue, 1), param: SIMD4(0, 2.0, 0, 0)))
         }
         var u = [SIMD4<Float>](repeating: .zero, count: 50)
-        u[0] = SIMD4(Float(size.width), Float(size.height), time, 0)
+        u[0] = SIMD4(Float(size.width), Float(size.height), time, align)
         let bobR = min(spacing * 0.42, 15)
         u[1] = SIMD4(barY, 8, Float(min(24, pends.count)), 0)
         for (i, p) in pends.prefix(24).enumerated() {
             u[2 + i] = SIMD4(pivotX(i) + p.x, barY + 6 + p.len, bobR, 0)
-            u[26 + i] = SIMD4(p.hue, 1)
+            u[26 + i] = SIMD4(p.hue, pivotX(i))
         }
         let enc = cb.makeRenderCommandEncoder(descriptor: bloom.scenePass())!
         enc.setRenderPipelineState(bgPSO)
@@ -252,7 +268,7 @@ final class PendulumView: MetalSurfaceView, WorldView {
         enc.drawPrimitives(type: .triangle, vertexStart: 0, vertexCount: 3)
         batch.encode(enc, view: SIMD2(Float(size.width), Float(size.height)))
         enc.endEncoding()
-        bloom.strength = SIMD4(0.5, 0.7, 1.0, 0.4)
+        bloom.strength = SIMD4(0.5 + 0.25 * align, 0.7, 1.0 + 0.4 * align, 0.4)
         bloom.composite(cb, to: drawable, time: time)
         finish(cb, drawable)
     }

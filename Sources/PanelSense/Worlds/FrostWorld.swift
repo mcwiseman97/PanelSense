@@ -4,7 +4,7 @@ import simd
 import QuartzCore
 
 private let frostSrc = MetalCore.common + """
-struct FrostU { float4 view; float4 a; float4 b; };   // view: w,h,time,scene ; a: frost level, ridge scale, 0,0 ; b: mask size
+struct FrostU { float4 view; float4 a; float4 b; float4 drops[14]; };   // view: w,h,time,scene ; a: frost level, ridge scale, 0,0 ; b: mask size
 
 float3 frostScene(float2 p, float2 size, float t, int scene) {
     float2 uv = p / size;
@@ -50,6 +50,40 @@ float3 frostScene(float2 p, float2 size, float t, int scene) {
 
 float ridged(float2 p) { return 1.0 - abs(2.0 * vnoise(p) - 1.0); }
 
+float dseg(float2 p, float2 a, float2 b) { float2 pa = p - a, ba = b - a; float h = clamp(dot(pa, ba) / dot(ba, ba), 0.0, 1.0); return length(pa - ba * h); }
+
+// ice ferns: six-armed dendrites with side branches, one per jittered seed, each with its own orientation and reach
+float crystals(float2 p, float growth) {
+    const float cs = 190.0;
+    float2 g = floor(p / cs);
+    float best = 0.0;
+    for (int j = -1; j <= 1; j++) for (int i = -1; i <= 1; i++) {
+        float2 cell = g + float2(i, j);
+        float2 c = (cell + .2 + .6 * hash22(cell + 5.0)) * cs;
+        float rot = hash21(cell + 11.0) * 1.0472, reach = (60.0 + 70.0 * hash21(cell + 3.0)) * growth;
+        float2 d = p - c;
+        float r = length(d);
+        if (r > reach) continue;
+        float a = atan2(d.y, d.x) - rot;
+        float w = fmod(a + 12.5664, 1.0472) - .5236;                       // fold into one 60 degree wedge
+        float2 q = float2(r * cos(w), r * sin(w));                          // along / across the nearest arm
+        float stem = smoothstep(2.0, .2, abs(q.y)) * smoothstep(reach, reach * .85, q.x);
+        float br = 0.0;
+        float sp = 13.0;
+        for (int k = 1; k < 9; k++) {                                       // side branches, shorter toward the tip
+            float u0 = float(k) * sp;
+            float L = (reach - u0) * .38;
+            if (L < 2.0) break;
+            float2 a0 = float2(u0, 0.0);
+            float2 b0 = a0 + L * float2(cos(1.0472), sin(1.0472));
+            float2 b1 = a0 + L * float2(cos(1.0472), -sin(1.0472));
+            br = max(br, smoothstep(1.8, .1, min(dseg(q, a0, b0), dseg(q, a0, b1))));
+        }
+        best = max(best, max(stem, br * .85) * smoothstep(reach, reach * .5, r) * (.55 + .45 * smoothstep(8.0, 30.0, r)));
+    }
+    return best;
+}
+
 fragment float4 frostFrag(VOut in [[stage_in]], constant FrostU& U [[buffer(0)]], texture2d<float> mask [[texture(0)]]) {
     constexpr sampler lin(address::clamp_to_edge, filter::linear);
     float2 size = U.view.xy; float t = U.view.z; int scene = int(U.view.w + .5);
@@ -64,9 +98,9 @@ fragment float4 frostFrag(VOut in [[stage_in]], constant FrostU& U [[buffer(0)]]
     float2 q = p + w2 + (vnoise(p * .09) - .5) * 9.0;
     float fern = ridged(q * float2(.05, .09)) * .45 + ridged(q * float2(.11, .17) + 7.0) * .3 + ridged(q * .32 + 3.0) * .25;
     fern = pow(clamp(fern, 0.0, 1.0), 1.7) * 1.5;
-    float vein = pow(ridged(q * float2(.10, .22) + w2 * .015), 6.0) + .6 * pow(ridged(q * float2(.23, .09) + 4.0), 8.0);
+    float vein = crystals(p, smoothstep(.15, .95, m));
     float grain = hash21(floor(p * 1.5)) * .5 + .5 * vnoise(p * .8);
-    fern = clamp(fern * .9 + vein * .3, 0.0, 1.4);
+    fern = clamp(fern * .75 + vein * .55, 0.0, 1.4);
     float cover = smoothstep(.34, .66, m + (fern - .5) * .55);
     float level = U.a.x;                       // frost thickness
     float rim = smoothstep(.15, .85, length((uv - float2(.5, .45)) * float2(1.7, 1.0)));
@@ -89,7 +123,7 @@ fragment float4 frostFrag(VOut in [[stage_in]], constant FrostU& U [[buffer(0)]]
     float lightTL = .75 + .25 * dot(normalize(float2(-1, -1)), normalize(float2(mx, my) + 1e-4)) * min(1.0, length(float2(mx, my)) * 12.0);
     float amount = frost * (.30 + .30 * fern + .12 * grain);
     float3 col = mix(scenec * (1.0 - .1 * frost), ice * lightTL * (.34 + 1.0 * length(scenec)), clamp(amount, 0.0, .72));
-    col += float3(.9, .96, 1.0) * vein * frost * (.10 + .3 * length(scenec));
+    col += float3(.92, .97, 1.0) * vein * frost * (.10 + .22 * length(scenec));
     float glint = step(.9965, hash21(floor(p * .9) + floor(t * .6))) * frost;
     col += float3(1.0, .98, .95) * glint * .8;
 
@@ -102,6 +136,24 @@ fragment float4 frostFrag(VOut in [[stage_in]], constant FrostU& U [[buffer(0)]]
     float3 bn = normalize(float3((f - jit) * 3.0, 1.0));
     col = mix(col, scenec * .55 + float3(.8, .9, 1.0) * pow(max(dot(bn, normalize(float3(-.5, -.6, .65))), 0.0), 12.0) * .8, bead * .9);
 
+    // droplets that have condensed and are running down: little lenses that show the scene upside down
+    int nd = int(U.b.z + .5);
+    for (int i = 0; i < 14; i++) {
+        if (i >= nd) break;
+        float4 dr = U.drops[i];
+        float2 dd = p - dr.xy;
+        float rad = dr.z;
+        float2 dn = dd / float2(rad, rad * 1.25);
+        float rr = dot(dn, dn);
+        if (rr < 1.4) {
+            float3 nrm = normalize(float3(dn, sqrt(max(1.0 - min(rr, 1.0), 0.0))));
+            float3 lens = frostScene(p - dd * 2.4, size, t, scene) * 1.2 + float3(.04, .05, .07);
+            float hl = pow(max(dot(nrm, normalize(float3(-.5, -.6, .65) + float3(0, 0, 1))), 0.0), 36.0);
+            float3 dc = lens * (.8 + .3 * (1.0 - nrm.z)) + float3(1.0) * hl * 1.4 + float3(.7, .85, 1.0) * pow(1.0 - nrm.z, 2.5) * .35;
+            col *= 1.0 - .35 * smoothstep(1.4, .9, length((dn - float2(.25, .4)))) * step(1.0, rr);
+            col = mix(col, dc, smoothstep(1.0, .85, rr));
+        }
+    }
     // a faint sheen across the glass, and a cold vignette
     float sheen = smoothstep(.25, .0, abs(uv.x * .8 + uv.y * .5 - .55)) * .05;
     col += float3(.8, .9, 1.0) * sheen;
@@ -134,6 +186,9 @@ final class FrostView: MetalSurfaceView, WorldView {
     private var wipeAccum: CGFloat = 0
     private var energy: Float = 0
     private var tickAccum: Float = 0
+    private struct Drop { var x: Float, y: Float, r: Float, vy: Float, age: Float, run: Float, sway: Float }
+    private var drops: [Drop] = []
+    private var dropTimer: Float = 0
 
     // options
     private var scene = "city", thickness = "normal", regrow = "medium", squeak = true
@@ -220,6 +275,24 @@ final class FrostView: MetalSurfaceView, WorldView {
         }
         last = down ? CGPoint(x: CGFloat(px), y: CGFloat(py)) : nil
 
+        // breath fog condenses into droplets: they bead, grow, then run down the glass leaving a clear trail
+        dropTimer -= fdt
+        if inside && hold > 0.9 && dropTimer <= 0 && drops.count < 14 {
+            dropTimer = Float.random(in: 0.35...0.9)
+            let a = Float.random(in: 0..<6.283), rr = Float.random(in: 8...26)
+            drops.append(Drop(x: px + cosf(a) * rr, y: py + sinf(a) * rr, r: 2.2, vy: 0, age: 0, run: Float.random(in: 0.8...2.2), sway: Float.random(in: 0..<6.28)))
+        }
+        for i in drops.indices.reversed() {
+            var d = drops[i]
+            d.age += fdt
+            d.r = min(6.2, d.r + fdt * 1.6)
+            if d.age > d.run { d.vy = min(150, d.vy + fdt * 90); d.x += sinf(time * 3 + d.sway) * fdt * 6 }
+            d.y += d.vy * fdt
+            if d.vy > 5 { clear(at: d.x, d.y - 3, radius: d.r * 1.15 + 1.5, amount: 0.7); d.r = max(3.2, d.r - fdt * 0.25) }
+            if d.y > Float(size.height) + 10 { drops.remove(at: i); continue }
+            if d.vy > 5 && Float.random(in: 0...1) < fdt * 1.4 { Synth.shared.grain(freq: Float.random(in: 3000...5200), q: 2.5, gain: 0.012, dur: 0.01, send: 0.3, pan: d.x / Float(size.width) - 0.5, click: 0.6) }
+            drops[i] = d
+        }
         // frost creeps back: faster beside frost that's already there, so it closes in from the edges
         let rate: Float = ["slow": 0.020, "medium": 0.055, "fast": 0.14][regrow] ?? 0.055
         let calm: Float = NSWorkspace.shared.accessibilityDisplayShouldReduceMotion ? 0.5 : 1
@@ -244,17 +317,18 @@ final class FrostView: MetalSurfaceView, WorldView {
         }
 
         let level: Float = ["thin": 0.72, "normal": 0.92, "thick": 1.1][thickness] ?? 0.92
-        var u = [SIMD4<Float>](repeating: .zero, count: 3)
+        var u = [SIMD4<Float>](repeating: .zero, count: 17)
         u[0] = SIMD4(Float(size.width), Float(size.height), time, Float(["city": 0, "dawn": 1, "room": 2][scene] ?? 0))
         u[1] = SIMD4(level, 1, 0, 0)
-        u[2] = SIMD4(Float(gw), Float(gh), 0, 0)
+        u[2] = SIMD4(Float(gw), Float(gh), Float(min(14, drops.count)), 0)
+        for (i, d) in drops.prefix(14).enumerated() { u[3 + i] = SIMD4(d.x, d.y, d.r, 0) }
         let pass = MTLRenderPassDescriptor()
         pass.colorAttachments[0].texture = drawable.texture
         pass.colorAttachments[0].loadAction = .dontCare
         pass.colorAttachments[0].storeAction = .store
         let enc = cb.makeRenderCommandEncoder(descriptor: pass)!
         enc.setRenderPipelineState(pso)
-        enc.setFragmentBytes(&u, length: 48, index: 0)
+        enc.setFragmentBytes(&u, length: MemoryLayout<SIMD4<Float>>.stride * u.count, index: 0)
         enc.setFragmentTexture(tex, index: 0)
         enc.drawPrimitives(type: .triangle, vertexStart: 0, vertexCount: 3)
         enc.endEncoding()

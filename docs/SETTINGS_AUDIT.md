@@ -161,3 +161,10 @@ Note on method: a first greyscale pass read three water options as "no change". 
 - Pendulum Waves: bobs are now polished spheres with studio reflections and wall shadows (24 bobs max in the shader). Options unchanged.
 - Smoke: bicubic density sampling and a 136-wide grid. Mercury: opaque metal with a Fresnel-boosted mirror.
 - Black-panel hunt: 110 cycles of world switches plus 1-3 option changes while shown (Candle and the new worlds weighted): 0 persistent black, 0 transient dark. Added a post-option-change frame check that restarts the display link and then rebuilds the world.
+
+## Completion pass
+
+- Window Frost: dendritic six-armed ice ferns (growth follows the frost mask), breath droplets that bead and run down leaving a clear trail. Options unchanged. Regrowth is the existing mask creep revealing the ferns, not true crystal-by-crystal growth.
+- Pendulum Waves: continuous anti-aliased strings, bobs react to a click (strike), the pattern's alignment brightens the halo and lengthens the notes.
+- Smoke re-checked after smoothing: smoother edges, about 60 fps at roughly 40% of one core.
+- Moss & Fur: dew lenses and mounds. Origami: linen desk and sagging sheet. Wet Clay: starts as a dome on a plaster bat.
