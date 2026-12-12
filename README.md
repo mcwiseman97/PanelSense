@@ -62,6 +62,7 @@ Sources/PanelSense
 - `scripts/shot.sh <png>` captures only the panel/Settings window.
 - `scripts/mouse.swift` posts synthetic mouse events (move, drag, click, wiggle) for testing without hands.
 - `PanelSense --show` / `--settings` open the panel or Settings at launch.
+- The app icon is an Icon Composer file, `Icon/AppIcon.icon` (SVG layers + `icon.json`). `tools/make_icon.sh` compiles it into `Resources/Assets.car` and `AppIcon.icns` (needs Xcode; `scripts/build.sh` runs it when the icon changes), and `tools/icon_review.sh` renders every look into `/tmp/PanelSense-icon.png`.
 
 ## Known gaps
 

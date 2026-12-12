@@ -1,0 +1,23 @@
+{
+  "fill" : {
+    "automatic-gradient" : "srgb:0.05000,0.42000,0.46000,1.00000"
+  },
+  "groups" : [
+    {
+      "layers" : [
+        { "glass" : true, "image-name" : "pebble.svg", "name" : "pebble" }
+      ],
+      "shadow" : { "kind" : "neutral", "opacity" : 0.5 },
+      "translucency" : { "enabled" : true, "value" : 0.4 }
+    },
+    {
+      "layers" : [
+        { "glass" : true, "image-name" : "ring-inner.svg", "name" : "ring-inner", "opacity" : 0.85 },
+        { "glass" : true, "image-name" : "ring-outer.svg", "name" : "ring-outer", "opacity" : 0.55 }
+      ],
+      "shadow" : { "kind" : "neutral", "opacity" : 0.4 },
+      "translucency" : { "enabled" : true, "value" : 0.5 }
+    }
+  ],
+  "supported-platforms" : { "squares" : [ "macOS" ] }
+}
