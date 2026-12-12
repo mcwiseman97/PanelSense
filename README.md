@@ -71,3 +71,7 @@ Sources/PanelSense
 - The water still carries a faint haze at rest, and leaves are flat sprites with faked lift and tilt rather than 3D geometry.
 - Not yet profiled in Instruments (Time Profiler / Metal System Trace); CPU figures were measured with `top`.
 - Launch at login needs the app to live in /Applications and be signed to register reliably.
+
+## License
+
+PanelSense is open source under the [MIT License](LICENSE).
