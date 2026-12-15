@@ -1,5 +1,8 @@
 # Changelog
 
+## 1.0.2 — 2026-12-15
+- Small fixes and polish to keep PanelSense running smoothly.
+
 ## 1.0.1 — 2026-12-11
 - PanelSense now has its own app icon, a pebble with ripples on deep teal.
 
